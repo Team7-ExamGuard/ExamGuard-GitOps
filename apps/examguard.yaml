@@ -15,8 +15,7 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: examguard   # CNPG가 이미 만든 네임스페이스
-  # 처음에는 수동 sync로 기존 리소스 인수를 확인하고, 확인되면 아래를 켠다
-  # syncPolicy:
-  #   automated:
-  #     prune: true
-  #     selfHeal: true
+  syncPolicy:
+    automated:
+      prune: true      # Git에서 지운 리소스는 클러스터에서도 지운다
+      selfHeal: true   # kubectl로 직접 바꾼 것은 Git 상태로 되돌린다
