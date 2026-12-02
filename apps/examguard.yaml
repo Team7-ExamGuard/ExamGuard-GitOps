@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: examguard
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+    targetRevision: main
+    path: charts/examguard
+    helm:
+      releaseName: examguard
+      valueFiles: [values.yaml]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: examguard   # CNPG가 이미 만든 네임스페이스
+  # 처음에는 수동 sync로 기존 리소스 인수를 확인하고, 확인되면 아래를 켠다
+  # syncPolicy:
+  #   automated:
+  #     prune: true
+  #     selfHeal: true

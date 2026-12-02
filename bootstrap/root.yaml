@@ -1,0 +1,20 @@
+# app-of-apps 루트. 처음 한 번만 손으로 적용한다: kubectl apply -f bootstrap/root.yaml
+# 이후에는 apps/ 폴더에 Application 파일을 추가·수정·삭제하고 push하면 ArgoCD가 따라간다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+    targetRevision: main
+    path: apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true      # apps/에서 파일을 지우면 그 Application도 지운다
+      selfHeal: true
