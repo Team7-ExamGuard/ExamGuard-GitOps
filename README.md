@@ -24,6 +24,7 @@ kubectl apply -f bootstrap/root.yaml
 
 ## 변경 방법
 
-- 배포 버전 변경: `charts/examguard/values.yaml`의 이미지 `tag`(커밋 SHA)를 바꿔 push
+- 배포 버전 변경: 자동. BE·FE main에 머지되면 CI(`update-gitops` 잡)가 `charts/examguard/values.yaml`의 이미지 `tag`를 커밋 SHA로 바꿔 push하고, ArgoCD가 3분 안에 sync한다
+- CI도 이 저장소 main에 커밋하므로, 손으로 고치기 전에는 항상 `git pull`
 - 되돌리기: 해당 커밋을 `git revert` 후 push
 - ArgoCD로 넘긴 뒤에는 `helm upgrade`·`helm rollback`·`kubectl edit`을 쓰지 않는다 (self-heal이 Git 상태로 되돌린다)
