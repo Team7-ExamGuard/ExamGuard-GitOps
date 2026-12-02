@@ -1,0 +1,23 @@
+backend:
+  image:
+    repository: ghcr.io/team7-examguard/examguard-backend
+    tag: "3e9d5c861946405d5656c03dcfb4b470d0771c06"
+  replicas: 3
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { memory: 1Gi }      # CPU limit은 두지 않음 (JVM이 CPU 제한에 걸려 느려지는 것 방지)
+  dbSecret: examguard-db-app     # CNPG가 만든 Secret
+  jwtSecret: examguard-jwt       # 클러스터에서 직접 만드는 Secret
+
+frontend:
+  image:
+    repository: ghcr.io/team7-examguard/examguard-frontend
+    tag: "2d859d8ec150a90778f806770e67276946cf0b02"
+  replicas: 2
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 128Mi }
+
+gateway:
+  name: examguard
+  namespace: envoy-gateway-system

@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: examguard-backend
+  labels: { app: examguard-backend }
+spec:
+  replicas: {{ .Values.backend.replicas }}
+  selector:
+    matchLabels: { app: examguard-backend }
+  template:
+    metadata:
+      labels: { app: examguard-backend }
+    spec:
+      # Worker 3대에 1개씩. CP(taint)는 계산에서 빼고, 새 버전 Pod끼리 따로 센다
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: [pod-template-hash]
+          labelSelector:
+            matchLabels: { app: examguard-backend }
+      containers:
+        - name: backend
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - name: DB_URL
+              value: jdbc:postgresql://examguard-db-rw:5432/examguard
+            - name: DB_USERNAME
+              valueFrom: { secretKeyRef: { name: {{ .Values.backend.dbSecret }}, key: username } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ .Values.backend.dbSecret }}, key: password } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: {{ .Values.backend.jwtSecret }}, key: JWT_SECRET } }
+          startupProbe:          # Flyway 적재가 끝날 때까지 최대 3분 기다림
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: examguard-backend
+spec:
+  selector: { app: examguard-backend }
+  ports:
+    - { name: http, port: 8080, targetPort: http }

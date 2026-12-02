@@ -1,0 +1,5 @@
+apiVersion: v2
+name: examguard
+description: ExamGuard FE·BE와 Gateway 경로(HTTPRoute)
+type: application
+version: 0.1.0
