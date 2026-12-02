@@ -12,7 +12,7 @@ backend:
 frontend:
   image:
     repository: ghcr.io/team7-examguard/examguard-frontend
-    tag: "2d859d8ec150a90778f806770e67276946cf0b02"
+    tag: "a7b5ccbee85afc7457a862a15a88649091891ab0"
   replicas: 2
   resources:
     requests: { cpu: 50m, memory: 64Mi }
