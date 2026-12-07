@@ -35,7 +35,8 @@ volume:
     limits: { memory: 1Gi }
 
 filer:
-  replicas: 1
+  replicas: 3                  # Worker마다 1개 (차트 기본 podAntiAffinity). S3 API도 3개가 됨
+  defaultReplicaPlacement: "001"   # 차트 기본값 000(복제 없음)이 master 설정을 덮어써서 명시 → 데이터 2벌
   data:                        # 파일 목록(메타데이터) 저장
     type: persistentVolumeClaim
     size: 2Gi

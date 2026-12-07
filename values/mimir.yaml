@@ -87,10 +87,21 @@ compactor:                     # S3의 작은 묶음을 큰 묶음으로 합치�
   persistentVolume: { enabled: true, size: 2Gi, storageClass: local-path }
   resources: { requests: { cpu: 50m, memory: 256Mi } }
 ruler:                         # 알림 규칙 평가 (12/04 작업에서 사용)
-  replicas: 1
+  replicas: 2                  # 규칙 그룹을 나눠 맡음. 1개가 죽으면 남은 쪽이 넘겨받음
+  topologySpreadConstraints:   # Worker마다 1개 (차트 기본값은 '되도록'이라 강제로 바꿈)
+    maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    nodeTaintsPolicy: Honor    # CP(taint)는 계산에서 뺌
+    matchLabelKeys: [pod-template-hash]   # 새 버전 Pod끼리 따로 셈 (롤링 업데이트가 막히지 않게)
   resources: { requests: { cpu: 20m, memory: 128Mi } }
 alertmanager:                  # 알림 발송 (12/04 작업에서 사용)
-  replicas: 1
+  replicas: 3                  # 알림 상태 3벌 복제. 1대가 죽어도 알림 계속
+  topologySpreadConstraints:   # Worker마다 1개
+    maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: DoNotSchedule
+    nodeTaintsPolicy: Honor
   zoneAwareReplication: { enabled: false }
   persistentVolume: { enabled: true, size: 1Gi, storageClass: local-path }
   resources: { requests: { cpu: 20m, memory: 64Mi } }
