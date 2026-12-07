@@ -1,0 +1,98 @@
+# Grafana Mimir (차트 grafana/mimir-distributed 6.2.3, Mimir 3.2)
+# 소규모 구성: Kafka 없이 distributor → ingester 로 바로 쓰는 classic 구조
+# (차트에 들어 있는 classic-architecture.yaml 과 같은 설정)
+
+kafka:
+  enabled: false               # Mimir 3 기본값인 Kafka(ingest storage)를 쓰지 않음
+minio:
+  enabled: false               # 차트 내장 MinIO 대신 SeaweedFS 사용
+rollout_operator:
+  enabled: false               # zone 단위 롤링 업데이트용. zone을 안 나누므로 불필요
+
+mimir:
+  structuredConfig:
+    multitenancy_enabled: false          # 테넌트 1개(anonymous). 요청에 X-Scope-OrgID 불필요
+    ingest_storage:                      # ↓ classic 구조로 되돌리는 설정
+      enabled: false
+      kafka:
+        address: null
+        topic: null
+        auto_create_topic_default_partitions: null
+    distributor:
+      remote_timeout: null
+    ingester:
+      push_grpc_method_enabled: null
+    common:                              # S3 접속 정보 (SeaweedFS)
+      storage:
+        backend: s3
+        s3:
+          endpoint: seaweedfs-s3.observability.svc:8333
+          insecure: true                 # http
+          access_key_id: seaweedfs       # SeaweedFS S3 인증을 꺼 둬서 형식상의 값
+          secret_access_key: seaweedfs
+    blocks_storage:                      # 버킷은 용도별로 따로 (같은 버킷이면 시작 오류)
+      s3:
+        bucket_name: mimir-blocks
+    ruler_storage:
+      s3:
+        bucket_name: mimir-ruler
+    alertmanager_storage:
+      s3:
+        bucket_name: mimir-alertmanager
+    limits:
+      compactor_blocks_retention_period: 30d   # 메트릭 30일 보관
+      max_global_series_per_user: 300000
+
+# ── 쓰기 경로: gateway → distributor → ingester ──
+gateway:                       # 입구(nginx). Alloy·Grafana는 여기로만 접속
+  replicas: 2
+  resources: { requests: { cpu: 20m, memory: 32Mi } }
+distributor:
+  replicas: 2
+  resources: { requests: { cpu: 100m, memory: 256Mi } }
+ingester:                      # 최근 데이터를 메모리에 들고 있다가 2시간마다 S3로 올림
+  replicas: 3                  # 3벌 복제. 1대가 죽어도 2대로 쓰기·읽기 계속
+  zoneAwareReplication: { enabled: false }
+  persistentVolume: { enabled: true, size: 5Gi, storageClass: local-path }
+  affinity:                    # Worker 1대에 하나씩 (차트 기본값은 '되도록'이라 강제로 바꿈)
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - labelSelector:
+            matchLabels:
+              app.kubernetes.io/instance: mimir
+              app.kubernetes.io/component: ingester
+          topologyKey: kubernetes.io/hostname
+  resources: { requests: { cpu: 100m, memory: 512Mi } }
+
+# ── 읽기 경로: gateway → query-frontend → query-scheduler → querier ──
+# 장애 실험 중에도 Grafana 조회가 되도록 2개씩
+query_frontend:
+  replicas: 2
+  resources: { requests: { cpu: 50m, memory: 128Mi } }
+query_scheduler:
+  replicas: 2
+  resources: { requests: { cpu: 20m, memory: 64Mi } }
+querier:
+  replicas: 2
+  resources: { requests: { cpu: 100m, memory: 256Mi } }
+store_gateway:                 # S3에 올라간 예전 데이터를 읽는 역할
+  replicas: 1
+  zoneAwareReplication: { enabled: false }
+  persistentVolume: { enabled: true, size: 2Gi, storageClass: local-path }
+  resources: { requests: { cpu: 50m, memory: 256Mi } }
+
+# ── 백그라운드 ──
+compactor:                     # S3의 작은 묶음을 큰 묶음으로 합치고 30일 지난 것 삭제
+  replicas: 1
+  persistentVolume: { enabled: true, size: 2Gi, storageClass: local-path }
+  resources: { requests: { cpu: 50m, memory: 256Mi } }
+ruler:                         # 알림 규칙 평가 (12/04 작업에서 사용)
+  replicas: 1
+  resources: { requests: { cpu: 20m, memory: 128Mi } }
+alertmanager:                  # 알림 발송 (12/04 작업에서 사용)
+  replicas: 1
+  zoneAwareReplication: { enabled: false }
+  persistentVolume: { enabled: true, size: 1Gi, storageClass: local-path }
+  resources: { requests: { cpu: 20m, memory: 64Mi } }
+overrides_exporter:
+  enabled: false
