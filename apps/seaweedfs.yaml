@@ -1,0 +1,29 @@
+# SeaweedFS: Mimir·Loki·Tempo(와 나중에 DB 백업)가 쓰는 S3 호환 오브젝트 스토리지
+# 차트는 외부(seaweedfs 공식), 설정값은 이 저장소 values/seaweedfs.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: seaweedfs
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://seaweedfs.github.io/seaweedfs/helm
+      chart: seaweedfs
+      targetRevision: 4.56.0
+      helm:
+        releaseName: seaweedfs
+        valueFiles:
+          - $values/values/seaweedfs.yaml
+    - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true   # observability 네임스페이스를 ArgoCD가 만든다

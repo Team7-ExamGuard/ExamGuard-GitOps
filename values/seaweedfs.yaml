@@ -1,0 +1,57 @@
+# SeaweedFS 설정 (차트 4.56.0)
+# master·volume은 Worker 3대에 1개씩 (차트 기본 podAntiAffinity가 노드당 1개로 강제)
+
+master:
+  replicas: 3                  # raft 투표. 1대가 죽어도 나머지 2대로 동작
+  defaultReplication: "001"    # 같은 랙의 다른 서버에 사본 1개 → 데이터 2벌
+  volumeSizeLimitMB: 1000
+  data:                        # raft 기록. 기본값 hostPath 대신 PVC
+    type: persistentVolumeClaim
+    size: 1Gi
+    storageClass: local-path
+  logs:
+    type: emptyDir
+  # 버킷마다 volume을 한 번에 여러 개 만드는 기본값(2벌 복제면 6개)을 줄여 디스크 낭비 방지
+  config: |-
+    [master.volume_growth]
+    copy_1 = 1
+    copy_2 = 2
+    copy_3 = 3
+    copy_other = 1
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+volume:
+  replicas: 3
+  dataDirs:
+    - name: data1
+      type: persistentVolumeClaim
+      storageClass: local-path
+      size: 20Gi               # local-path는 크기를 강제하지 않음. 표시용
+      maxVolumes: 0            # 0 = 남은 디스크 공간을 보고 자동 계산
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 1Gi }
+
+filer:
+  replicas: 1
+  data:                        # 파일 목록(메타데이터) 저장
+    type: persistentVolumeClaim
+    size: 2Gi
+    storageClass: local-path
+  logs:
+    type: emptyDir
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 1Gi }
+  s3:
+    enabled: true              # filer 안에서 S3 API 제공 → 주소 seaweedfs-s3.observability.svc:8333
+    enableAuth: false          # 클러스터 내부 전용, Gateway로 노출하지 않음
+    createBuckets:             # 설치할 때 버킷을 미리 만든다
+      - name: mimir-blocks
+      - name: mimir-ruler
+      - name: mimir-alertmanager
+      - name: loki-chunks
+      - name: loki-ruler
+      - name: tempo-traces
