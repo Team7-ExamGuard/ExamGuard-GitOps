@@ -1,0 +1,68 @@
+# Grafana Loki (차트 grafana/loki 7.7.0, Loki 3.6)
+# SimpleScalable 구성: write·read·backend 3종류를 Worker 3대에 1개씩
+# (차트 기본 podAntiAffinity가 노드당 1개로 강제)
+deploymentMode: SimpleScalable
+
+loki:
+  auth_enabled: false                  # 테넌트 1개(fake). 요청에 X-Scope-OrgID 불필요 (Mimir와 같게)
+  commonConfig:
+    replication_factor: 3              # 로그 3벌. 1대가 죽어도 쓰기·읽기 계속
+  storage:                             # S3 접속 정보 (SeaweedFS)
+    type: s3
+    bucketNames:
+      chunks: loki-chunks
+      ruler: loki-ruler
+    s3:
+      endpoint: seaweedfs-s3.observability.svc:8333
+      region: us-east-1                # SeaweedFS는 무시하지만 비워 두면 AWS 주소를 찾으려 함
+      accessKeyId: seaweedfs           # SeaweedFS S3 인증을 꺼 둬서 형식상의 값
+      secretAccessKey: seaweedfs
+      s3ForcePathStyle: true           # 버킷을 주소 경로(/loki-chunks)로 지정 (SeaweedFS 방식)
+      insecure: true                   # http
+  schemaConfig:                        # 저장 형식. 날짜는 설치일보다 과거면 됨, 이후 바꾸지 않음
+    configs:
+      - from: "2026-12-01"
+        store: tsdb
+        object_store: s3
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  limits_config:
+    retention_period: 30d              # 로그 30일 보관 (Mimir 메트릭과 같게)
+  compactor:                           # 30일 지난 로그를 실제로 지우는 역할 (backend 안에서 동작)
+    retention_enabled: true
+    delete_request_store: s3
+
+# ── 쓰기: Alloy → gateway → write(distributor+ingester) ──
+gateway:                               # 입구(nginx). Alloy·Grafana는 여기로만 접속
+  replicas: 2
+  resources: { requests: { cpu: 20m, memory: 32Mi } }
+
+write:                                 # 최근 로그를 메모리에 들고 있다가 묶어서 S3로 올림
+  replicas: 3
+  persistence: { size: 5Gi, storageClass: local-path }   # WAL(장애 시 복구용 기록)
+  resources: { requests: { cpu: 100m, memory: 256Mi } }
+
+# ── 읽기: Grafana → gateway → read(query-frontend+querier) ──
+read:
+  replicas: 3
+  resources: { requests: { cpu: 100m, memory: 256Mi } }
+
+# ── 백그라운드: compactor·index-gateway·ruler·query-scheduler ──
+backend:
+  replicas: 3
+  persistence: { size: 2Gi, storageClass: local-path }
+  resources: { requests: { cpu: 50m, memory: 256Mi } }
+
+# ── 캐시(memcached): 기본값이 8GB라 소규모로 줄임 ──
+chunksCache:
+  allocatedMemory: 512                 # MB
+resultsCache:
+  allocatedMemory: 128                 # MB
+
+# ── 끄는 것 ──
+lokiCanary:
+  enabled: false                       # 테스트 로그를 계속 쓰는 DaemonSet. 불필요
+test:
+  enabled: false                       # canary가 있어야 동작하는 helm test

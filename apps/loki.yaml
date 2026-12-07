@@ -1,0 +1,29 @@
+# Grafana Loki: 로그 저장소 (S3 = SeaweedFS loki-* 버킷)
+# 차트는 외부(grafana/loki), 설정값은 이 저장소 values/loki.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loki
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: loki
+      targetRevision: 7.7.0
+      helm:
+        releaseName: loki
+        valueFiles:
+          - $values/values/loki.yaml
+    - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
