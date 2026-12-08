@@ -10,6 +10,10 @@ spec:
   template:
     metadata:
       labels: { app: examguard-backend }
+      annotations:                     # Alloy가 /actuator/prometheus를 15초마다 수집 (k8s-monitoring)
+        k8s.grafana.com/scrape: "true"
+        k8s.grafana.com/metrics.portName: http
+        k8s.grafana.com/metrics.path: /actuator/prometheus
     spec:
       # Worker 3대에 1개씩. CP(taint)는 계산에서 빼고, 새 버전 Pod끼리 따로 센다
       topologySpreadConstraints:
