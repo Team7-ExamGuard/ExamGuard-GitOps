@@ -38,6 +38,19 @@ spec:
               valueFrom: { secretKeyRef: { name: {{ .Values.backend.dbSecret }}, key: password } }
             - name: JWT_SECRET
               valueFrom: { secretKeyRef: { name: {{ .Values.backend.jwtSecret }}, key: JWT_SECRET } }
+            # ── 관측: JSON 로그 + 트레이스 ──
+            - name: LOGGING_STRUCTURED_FORMAT_CONSOLE   # 콘솔 로그를 한 줄 JSON으로 (Spring Boot structured logging)
+              value: logstash                           #   level이 최상위 키라 Loki·Grafana가 로그 수준을 자동 인식
+            - name: JAVA_TOOL_OPTIONS                   # JVM이 시작할 때 OTel agent를 함께 실행 (이미지에 포함된 파일)
+              value: -javaagent:/app/opentelemetry-javaagent.jar
+            - name: OTEL_SERVICE_NAME                   # Tempo에서 보이는 서비스 이름
+              value: examguard-backend
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT         # Alloy receiver (OTLP HTTP 4318) → Tempo
+              value: http://k8s-monitoring-alloy-receiver.observability.svc:4318
+            - name: OTEL_METRICS_EXPORTER               # 메트릭은 이미 /actuator/prometheus로 수집 → 중복 방지
+              value: none
+            - name: OTEL_LOGS_EXPORTER                  # 로그는 stdout → Alloy → Loki 경로 그대로
+              value: none
           startupProbe:          # Flyway 적재가 끝날 때까지 최대 3분 기다림
             httpGet: { path: /actuator/health/liveness, port: http }
             periodSeconds: 5
