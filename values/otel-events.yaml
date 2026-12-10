@@ -17,7 +17,9 @@ resources:
   requests: { cpu: 20m, memory: 64Mi }
   limits: { memory: 256Mi }
 
-# 받는 포트가 필요 없음 (스스로 API 서버를 구독)
+# 받는 포트가 필요 없음 (스스로 API 서버를 구독) → 포트와 Service 모두 끔
+service:
+  enabled: false                       # 포트 없는 Service는 쿠버네티스가 거절함
 ports:
   otlp: { enabled: false }
   otlp-http: { enabled: false }
