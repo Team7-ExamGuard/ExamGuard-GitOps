@@ -51,3 +51,9 @@ customConfig:
         pod: "{{`{{ kubernetes.pod_name }}`}}"
         node: "{{`{{ kubernetes.pod_node_name }}`}}"
       out_of_order_action: accept      # 노드 시계가 조금 어긋나도 버리지 않음
+      # 밀린 로그를 한꺼번에 보내면 Loki가 429(요청 과다)로 거절 → 재시도분이 메모리에 쌓여 OOMKilled
+      # → 동시 요청 수를 고정하고 묶음 크기를 제한해 천천히 보냄 (재시도는 자동)
+      request:
+        concurrency: 2
+      batch:
+        max_bytes: 1048576             # 요청 하나에 최대 1MiB
