@@ -45,8 +45,8 @@ spec:
               value: -javaagent:/app/opentelemetry-javaagent.jar
             - name: OTEL_SERVICE_NAME                   # Tempo에서 보이는 서비스 이름
               value: examguard-backend
-            - name: OTEL_EXPORTER_OTLP_ENDPOINT         # Alloy receiver (OTLP HTTP 4318) → Tempo
-              value: http://k8s-monitoring-alloy-receiver.observability.svc:4318
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT         # OTel Collector (OTLP HTTP 4318) → Tempo
+              value: http://otel-collector.observability.svc:4318
             - name: OTEL_METRICS_EXPORTER               # 메트릭은 이미 /actuator/prometheus로 수집 → 중복 방지
               value: none
             - name: OTEL_LOGS_EXPORTER                  # 로그는 stdout → Alloy → Loki 경로 그대로
