@@ -34,8 +34,8 @@ loki:
     retention_enabled: true
     delete_request_store: s3
 
-# ── 쓰기: Alloy → gateway → write(distributor+ingester) ──
-gateway:                               # 입구(nginx). Alloy·Grafana는 여기로만 접속
+# ── 쓰기: Vector·OTel Collector(이벤트) → gateway → write(distributor+ingester) ──
+gateway:                               # 입구(nginx). Vector·OTel Collector·Grafana는 여기로만 접속
   replicas: 2
   resources: { requests: { cpu: 20m, memory: 32Mi } }
 

@@ -14,7 +14,7 @@ server:
     scrape_interval: 30s               # 기본 수집 주기 (앱은 아래 annotated-pods에서 15s)
     scrape_timeout: 10s
     external_labels:
-      cluster: examguard               # 모든 메트릭에 cluster="examguard" (Alloy 때와 같게)
+      cluster: examguard               # 모든 메트릭에 cluster="examguard"
   remoteWrite:
     - url: http://mimir-gateway.observability.svc/api/v1/push
   resources:
@@ -34,7 +34,7 @@ scrapeConfigs:
   kubernetes-service-endpoints-slow: { enabled: false }
   kubernetes-pods: { enabled: false }                   # prometheus.io/* 어노테이션용 → 아래 annotated-pods로 대체
   kubernetes-pods-slow: { enabled: false }
-  kubernetes-api-servers: { enabled: false }            # API 서버 메트릭은 수만 개라 Mimir 부담이 큼 (Alloy 때도 수집 안 함)
+  kubernetes-api-servers: { enabled: false }            # API 서버 메트릭은 수만 개라 Mimir 부담이 큼
   kubernetes-service-endpoints:
     post_relabel_configs: |
       - source_labels: [__meta_kubernetes_service_name]   # 어노테이션은 있지만 응답이 없는 Calico 컨트롤러 메트릭 제외

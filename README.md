@@ -18,6 +18,20 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
   - `grafana-db-app`: CloudNativePG가 만든 Grafana DB 접속 정보 (`values/grafana.yaml`의 `grafana-db`)
   - `grafana-admin`: Grafana admin 계정 (`kubectl create secret generic grafana-admin -n observability --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 24)"`). 클러스터를 새로 만들 때는 `observability` 네임스페이스가 아직 없으니 `kubectl create namespace observability`를 먼저 한다
 
+## 관측 구성 (observability 네임스페이스)
+
+수집기는 역할별로 따로 띄우고, 저장은 LGTM(Mimir·Loki·Tempo, 원본은 SeaweedFS), 화면은 Grafana가 맡는다.
+
+| 신호 | 수집 (Application) | 개수 | 경로 |
+|---|---|---|---|
+| 메트릭 | Prometheus Agent (`prometheus`) + kube-state-metrics + node-exporter | 1 + 1 + 노드마다 | kubelet·cAdvisor·KSM·node-exporter·어노테이션 Pod를 긁어 → Mimir (remote_write) |
+| 로그 | Vector (`vector`, DaemonSet) | 노드마다 | `/var/log/pods` → Loki |
+| 트레이스 | OTel Collector (`otel-collector`) | 2 | BE OTel agent → OTLP 4317·4318 → Tempo |
+| 쿠버네티스 이벤트 | OTel Collector (`otel-events`) | 1 (중복 방지) | API 서버 이벤트 → Loki OTLP (`service_name="kubernetes-events"`) |
+
+- 앱 메트릭 수집 대상: Pod에 `k8s.grafana.com/scrape: "true"`와 `k8s.grafana.com/metrics.portName`(필요하면 `metrics.path`)을 붙이면 Prometheus의 `annotated-pods` 잡이 15초마다 수집한다
+- Prometheus Agent는 1개라 그 노드가 꺼지면 다른 노드에 다시 뜰 때까지(약 5분) 메트릭이 빈다
+
 ## 시작
 
 ```bash

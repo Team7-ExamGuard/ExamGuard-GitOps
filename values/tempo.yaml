@@ -2,7 +2,7 @@
 # Kafka 없는 기존 구조: distributor → ingester(3벌 복제) → S3
 # Tempo 3 분산형은 Kafka가 필수라, Mimir·Loki와 같은 구조인 2.9를 쓴다 (차트는 deprecated, 동작은 정상)
 
-# 받는 형식: OTLP만 (Alloy가 OTLP로 보냄)
+# 받는 형식: OTLP만 (OTel Collector가 OTLP로 보냄)
 traces:
   otlp:
     grpc:
@@ -22,7 +22,7 @@ storage:                               # S3 접속 정보 (SeaweedFS)
       forcepathstyle: true             # 버킷을 주소 경로(/tempo-traces)로 지정 (SeaweedFS 방식)
       insecure: true                   # http
 
-# ── 쓰기: Alloy → distributor → ingester ──
+# ── 쓰기: OTel Collector → distributor → ingester ──
 distributor:
   replicas: 2
   resources: { requests: { cpu: 50m, memory: 128Mi } }

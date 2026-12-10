@@ -44,7 +44,7 @@ mimir:
       max_global_series_per_user: 300000
 
 # ── 쓰기 경로: gateway → distributor → ingester ──
-gateway:                       # 입구(nginx). Alloy·Grafana는 여기로만 접속
+gateway:                       # 입구(nginx). Prometheus Agent·Grafana는 여기로만 접속
   replicas: 2
   resources: { requests: { cpu: 20m, memory: 32Mi } }
 distributor:

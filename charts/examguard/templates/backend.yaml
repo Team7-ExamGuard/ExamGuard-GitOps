@@ -10,7 +10,7 @@ spec:
   template:
     metadata:
       labels: { app: examguard-backend }
-      annotations:                     # Alloy가 /actuator/prometheus를 15초마다 수집 (k8s-monitoring)
+      annotations:                     # Prometheus Agent가 /actuator/prometheus를 15초마다 수집 (values/prometheus.yaml의 annotated-pods)
         k8s.grafana.com/scrape: "true"
         k8s.grafana.com/metrics.portName: http
         k8s.grafana.com/metrics.path: /actuator/prometheus
@@ -49,7 +49,7 @@ spec:
               value: http://otel-collector.observability.svc:4318
             - name: OTEL_METRICS_EXPORTER               # 메트릭은 이미 /actuator/prometheus로 수집 → 중복 방지
               value: none
-            - name: OTEL_LOGS_EXPORTER                  # 로그는 stdout → Alloy → Loki 경로 그대로
+            - name: OTEL_LOGS_EXPORTER                  # 로그는 stdout → Vector → Loki 경로 그대로
               value: none
           startupProbe:          # Flyway 적재가 끝날 때까지 최대 3분 기다림
             httpGet: { path: /actuator/health/liveness, port: http }

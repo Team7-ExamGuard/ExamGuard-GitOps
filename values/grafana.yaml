@@ -64,7 +64,7 @@ route:
       - name: examguard
         namespace: envoy-gateway-system
 
-podAnnotations:                        # Alloy가 Grafana 자체 메트릭(/metrics)을 15초마다 수집
+podAnnotations:                        # Prometheus Agent가 Grafana 자체 메트릭(/metrics)을 15초마다 수집
   k8s.grafana.com/scrape: "true"
   k8s.grafana.com/metrics.portName: grafana
 
@@ -100,7 +100,7 @@ extraObjects:
       resources:
         requests: { cpu: 50m, memory: 128Mi }
         limits: { memory: 256Mi }
-      inheritedMetadata:               # Alloy가 DB 메트릭(9187)을 수집 (examguard-db와 같게)
+      inheritedMetadata:               # Prometheus Agent가 DB 메트릭(9187)을 수집 (examguard-db와 같게)
         annotations:
           k8s.grafana.com/scrape: "true"
           k8s.grafana.com/metrics.portName: metrics
