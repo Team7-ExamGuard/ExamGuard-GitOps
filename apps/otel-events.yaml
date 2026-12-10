@@ -1,0 +1,29 @@
+# OTel Collector(이벤트 수집, 1개): 쿠버네티스 이벤트를 구독해 Loki에 저장
+# 차트는 외부(open-telemetry/opentelemetry-collector), 설정값은 이 저장소 values/otel-events.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: otel-events
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+      chart: opentelemetry-collector
+      targetRevision: 0.184.3
+      helm:
+        releaseName: otel-events
+        valueFiles:
+          - $values/values/otel-events.yaml
+    - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

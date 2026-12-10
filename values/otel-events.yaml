@@ -1,0 +1,50 @@
+# OpenTelemetry Collector (차트 open-telemetry/opentelemetry-collector 0.184.3) — 쿠버네티스 이벤트 수집
+# API 서버의 이벤트(Pod 재시작·스케줄 실패·노드 NotReady 등)를 구독해 Loki에 로그로 저장한다
+# 이벤트는 API 서버에 1시간만 남으므로, 장애 실험 기록을 남기려면 따로 모아야 한다
+mode: deployment
+replicaCount: 1                        # 2개면 같은 이벤트를 둘 다 받아 중복 저장 → 항상 1개
+fullnameOverride: otel-events
+
+image:
+  repository: otel/opentelemetry-collector-k8s
+
+# k8sobjects 수신기로 events를 watch. 필요한 조회 권한(RBAC)도 차트가 만듦
+presets:
+  kubernetesEvents:
+    enabled: true
+
+resources:
+  requests: { cpu: 20m, memory: 64Mi }
+  limits: { memory: 256Mi }
+
+# 받는 포트가 필요 없음 (스스로 API 서버를 구독)
+ports:
+  otlp: { enabled: false }
+  otlp-http: { enabled: false }
+  jaeger-compact: { enabled: false }
+  jaeger-thrift: { enabled: false }
+  jaeger-grpc: { enabled: false }
+  zipkin: { enabled: false }
+
+config:
+  receivers:
+    otlp: null
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  processors:
+    resource/loki:                     # Loki 라벨로 쓸 값 (Loki가 OTLP의 service.name 등을 라벨로 만듦)
+      attributes:
+        - { key: service.name, value: kubernetes-events, action: upsert }
+        - { key: k8s.cluster.name, value: examguard, action: upsert }
+  exporters:
+    otlp_http/loki:                    # Loki의 OTLP 수신 경로 (gateway → loki-write)
+      endpoint: http://loki-gateway.observability.svc/otlp
+  service:
+    pipelines:
+      traces: null
+      metrics: null
+      logs:
+        receivers: [k8sobjects]
+        processors: [memory_limiter, resource/loki, batch]
+        exporters: [otlp_http/loki]

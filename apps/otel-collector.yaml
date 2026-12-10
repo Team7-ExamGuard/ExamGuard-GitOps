@@ -1,0 +1,29 @@
+# OTel Collector(트레이스 중계, 2개): BE OTel agent가 보낸 트레이스를 받아 Tempo로 보냄
+# 차트는 외부(open-telemetry/opentelemetry-collector), 설정값은 이 저장소 values/otel-collector.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: otel-collector
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+      chart: opentelemetry-collector
+      targetRevision: 0.184.3
+      helm:
+        releaseName: otel-collector
+        valueFiles:
+          - $values/values/otel-collector.yaml
+    - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

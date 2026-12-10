@@ -1,0 +1,55 @@
+# OpenTelemetry Collector (차트 open-telemetry/opentelemetry-collector 0.184.3) — 트레이스 중계
+# 앱(BE OTel agent)이 보내는 OTLP 트레이스를 받아 묶어서 Tempo로 보낸다
+mode: deployment
+replicaCount: 2                        # 장비 1대가 꺼져도 받을 수 있게 2개. 받은 것을 넘기기만 해서 2개여도 중복 없음
+fullnameOverride: otel-collector       # Service 주소: otel-collector.observability.svc
+
+image:
+  repository: otel/opentelemetry-collector-k8s   # 쿠버네티스용 공식 배포판 (k8sattributes 등 포함)
+
+# 받은 span에 Pod 정보(네임스페이스·Pod·노드·Deployment 이름)를 붙임. 필요한 조회 권한(RBAC)도 차트가 만듦
+presets:
+  kubernetesAttributes:
+    enabled: true
+
+# 두 Pod를 서로 다른 물리 장비(zone)에 배치
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+    nodeTaintsPolicy: Honor
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: opentelemetry-collector
+        app.kubernetes.io/instance: otel-collector
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }            # memory_limiter가 이 값의 80%를 넘으면 받기를 잠시 거절
+
+# 쓰지 않는 수신 포트는 닫음 (OTLP 4317 gRPC·4318 HTTP만)
+ports:
+  jaeger-compact: { enabled: false }
+  jaeger-thrift: { enabled: false }
+  jaeger-grpc: { enabled: false }
+  zipkin: { enabled: false }
+
+# 받기(receivers) → 가공(processors) → 보내기(exporters)
+config:
+  receivers:
+    jaeger: null                       # 차트 기본 수신기 중 안 쓰는 것 제거
+    zipkin: null
+    prometheus: null
+  exporters:
+    otlp_grpc/tempo:                   # Tempo distributor (OTLP gRPC)
+      endpoint: tempo-distributor.observability.svc:4317
+      tls:
+        insecure: true                 # 클러스터 내부 http
+  service:
+    pipelines:
+      logs: null                       # 트레이스만 다룸 (로그는 Vector, 메트릭은 Prometheus)
+      metrics: null
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8s_attributes, batch]   # k8s_attributes = 위 preset이 만든 Pod 정보 부착기
+        exporters: [otlp_grpc/tempo]
