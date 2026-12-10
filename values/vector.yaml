@@ -1,0 +1,52 @@
+# Vector (차트 vector/vector 0.63.0) — Pod 로그 수집기
+# 노드마다 1개(DaemonSet)씩 떠서 그 노드의 /var/log/pods 파일을 읽고 Loki로 보낸다
+role: Agent                            # Agent = DaemonSet (노드마다 1개)
+
+# Control Plane(cp1~cp3)에도 떠야 etcd·kube-apiserver 로그까지 모은다
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+
+resources:
+  requests: { cpu: 50m, memory: 64Mi }
+  limits: { memory: 256Mi }
+
+service:
+  enabled: false                       # 받는 포트가 없으므로 Service 불필요
+
+# Vector 설정: 읽기(sources) → 다듬기(transforms) → 보내기(sinks)
+customConfig:
+  data_dir: /vector-data-dir           # 파일을 어디까지 읽었는지 기록 (노드 디스크에 남아 재시작해도 중복·누락 없음)
+  api:
+    enabled: false
+  sources:
+    pod_logs:
+      type: kubernetes_logs            # 이 노드의 모든 컨테이너 로그 + Pod 정보(네임스페이스·라벨 등)
+  transforms:
+    add_app:
+      type: remap                      # VRL 언어로 필드 가공
+      inputs: [pod_logs]
+      source: |
+        # app 라벨: Pod 라벨 app.kubernetes.io/name → app → 컨테이너 이름 순으로 있는 값 사용
+        .app = string(.kubernetes.pod_labels."app.kubernetes.io/name") ?? string(.kubernetes.pod_labels.app) ?? string!(.kubernetes.container_name)
+  sinks:
+    loki:
+      type: loki
+      inputs: [add_app]
+      endpoint: http://loki-gateway.observability.svc
+      encoding:
+        codec: text                    # 로그 원문 한 줄 그대로 저장 (BE의 JSON 로그도 그대로)
+      # 라벨: 검색할 때 쓰는 값. 종류가 적은 것만 (많으면 Loki가 느려짐)
+      # {{`{{ 필드 }}`}}: 차트가 Helm 템플릿으로 한 번 해석하므로, Vector용 {{ 필드 }}를 그대로 넘기려고 감쌈
+      labels:
+        cluster: examguard
+        namespace: "{{`{{ kubernetes.pod_namespace }}`}}"
+        app: "{{`{{ app }}`}}"
+        container: "{{`{{ kubernetes.container_name }}`}}"
+        stream: "{{`{{ stream }}`}}"         # stdout / stderr
+      # Pod·노드 이름은 계속 바뀌므로 라벨 대신 부가 정보로
+      structured_metadata:
+        pod: "{{`{{ kubernetes.pod_name }}`}}"
+        node: "{{`{{ kubernetes.pod_node_name }}`}}"
+      out_of_order_action: accept      # 노드 시계가 조금 어긋나도 버리지 않음

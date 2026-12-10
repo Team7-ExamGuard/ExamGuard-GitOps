@@ -1,0 +1,29 @@
+# Vector: 노드마다 Pod 로그를 읽어 Loki로 보냄
+# 차트는 외부(vector/vector), 설정값은 이 저장소 values/vector.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vector
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://helm.vector.dev
+      chart: vector
+      targetRevision: 0.63.0
+      helm:
+        releaseName: vector
+        valueFiles:
+          - $values/values/vector.yaml
+    - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
