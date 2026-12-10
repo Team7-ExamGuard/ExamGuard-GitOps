@@ -71,6 +71,85 @@ podAnnotations:                        # Prometheus Agent가 Grafana 자체 메�
 testFramework:
   enabled: false                       # helm test용 Pod. ArgoCD에서는 쓰지 않음
 
+# ── 데이터소스: 메트릭(Mimir)·로그(Loki)·트레이스(Tempo) ──
+# 파일로 등록(provisioning)해 UI에서는 고칠 수 없고, 바꾸려면 이 파일을 수정한다.
+# uid를 고정해 대시보드 JSON과 데이터소스끼리의 연결(trace ↔ log)이 이 이름으로 서로를 찾는다
+# 값 안의 $${...}: Grafana가 provisioning 파일의 ${...}를 환경 변수로 바꾸므로 $를 두 번 써서 글자 그대로 넘김
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Mimir
+        uid: mimir
+        type: prometheus
+        url: http://mimir-gateway.observability.svc/prometheus
+        isDefault: true
+        editable: false
+        jsonData:
+          prometheusType: Mimir
+          prometheusVersion: 3.0.0     # Mimir 3.x (UI에서 쓸 수 있는 API 판단용)
+          timeInterval: 30s            # 기본 수집 주기. rate() 구간($__rate_interval)이 이 값의 4배 이상으로 잡힘
+          httpMethod: POST
+
+      - name: Loki
+        uid: loki
+        type: loki
+        url: http://loki-gateway.observability.svc
+        editable: false
+        jsonData:
+          maxLines: 1000
+          # 로그 → 트레이스: BE JSON 로그의 "trace_id" 값을 링크로 만들어 Tempo에서 바로 열기
+          derivedFields:
+            - name: TraceID
+              matcherType: regex
+              matcherRegex: '"trace_id":"(\w+)"'
+              datasourceUid: tempo
+              url: "$${__value.raw}"
+              urlDisplayLabel: Tempo에서 트레이스 보기
+
+      - name: Tempo
+        uid: tempo
+        type: tempo
+        url: http://tempo-query-frontend.observability.svc:3200
+        editable: false
+        jsonData:
+          # 트레이스 → 로그: span의 서비스·네임스페이스를 Loki 라벨로 바꾸고 trace ID가 든 줄만 조회
+          #   {app="examguard-backend", namespace="examguard"} |= "<traceId>"
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: -5m    # span 시각 앞뒤 5분 범위에서 찾음
+            spanEndTimeShift: 5m
+            filterByTraceID: true
+            tags:
+              - { key: service.name, value: app }                # OTEL_SERVICE_NAME = Vector가 붙인 app 라벨
+              - { key: k8s.namespace.name, value: namespace }    # OTel Collector(k8s_attributes)가 붙인 값
+          lokiSearch:
+            datasourceUid: loki
+          nodeGraph:
+            enabled: true
+          streamingEnabled:            # Tempo query-frontend는 HTTP 조회만 열어 둠 (gRPC 스트리밍 안 씀)
+            search: false
+            metrics: false
+
+# ── 대시보드: charts/grafana-dashboards/dashboards/*.json → ConfigMap grafana-dashboards → Pod에 폴더로 마운트 ──
+# ConfigMap은 apps/grafana.yaml의 세 번째 source(이 저장소 차트 charts/grafana-dashboards)가 만든다.
+# UI에서 고쳐도 저장되지 않음(allowUiUpdates: false) → JSON을 고쳐 push하면 30초 안에 반영
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: examguard
+        orgId: 1
+        folder: ExamGuard
+        type: file
+        disableDeletion: true
+        allowUiUpdates: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards/examguard
+dashboardsConfigMaps:
+  examguard: grafana-dashboards        # /var/lib/grafana/dashboards/examguard 에 마운트
+
 # Grafana 전용 PostgreSQL (Primary 1 + Standby 1, 서로 다른 Worker).
 # ExamGuard DB(examguard-db)와 나눠서, DB Primary 장애조치 실험 중에도 Grafana는 영향을 받지 않게 한다
 extraObjects:

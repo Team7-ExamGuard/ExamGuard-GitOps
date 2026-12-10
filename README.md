@@ -5,7 +5,7 @@ ArgoCD가 ExamGuard 클러스터에 배포하는 매니페스트 저장소. 이 
 ```
 bootstrap/  app-of-apps 루트 Application (처음 한 번만 kubectl apply)
 apps/       ArgoCD Application 정의. 파일 하나 = 배포 단위 하나
-charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute)
+charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute / grafana-dashboards: Grafana 대시보드 JSON)
 values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 ```
 
@@ -31,6 +31,8 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 
 - 앱 메트릭 수집 대상: Pod에 `k8s.grafana.com/scrape: "true"`와 `k8s.grafana.com/metrics.portName`(필요하면 `metrics.path`)을 붙이면 Prometheus의 `annotated-pods` 잡이 15초마다 수집한다
 - Prometheus Agent는 1개라 그 노드가 꺼지면 다른 노드에 다시 뜰 때까지(약 5분) 메트릭이 빈다
+- Grafana 데이터소스: Mimir(`mimir`, 기본)·Loki(`loki`)·Tempo(`tempo`), `values/grafana.yaml`에서 등록. 로그의 `trace_id` → Tempo 링크, 트레이스 span → 같은 trace ID의 Loki 로그로 이동
+- Grafana 대시보드: `ExamGuard` 폴더의 `ExamGuard · 서비스`(API·답안 저장·BE 리소스·로그), `ExamGuard · 클러스터`(노드·Pod·DB 복제·ArgoCD)
 
 ## 시작
 
@@ -44,5 +46,6 @@ Grafana UI: `http://grafana.examguard.internal` (맥북 `/etc/hosts`에 `192.168
 
 - 배포 버전 변경: 자동. BE·FE main에 머지되면 CI(`update-gitops` 잡)가 `charts/examguard/values.yaml`의 이미지 `tag`를 커밋 SHA로 바꿔 push하고, ArgoCD가 3분 안에 sync한다
 - CI도 이 저장소 main에 커밋하므로, 손으로 고치기 전에는 항상 `git pull`
+- 대시보드 변경: UI에서는 저장되지 않는다. `charts/grafana-dashboards/dashboards/*.json`을 고치거나 새 JSON을 넣고 push하면 ArgoCD가 ConfigMap을 바꾸고 Grafana가 30초 안에 다시 읽는다 (uid는 파일마다 다르게). UI에서 고친 뒤 대시보드 설정 → JSON Model을 복사해 붙여 넣어도 된다
 - 되돌리기: 해당 커밋을 `git revert` 후 push
 - ArgoCD로 넘긴 뒤에는 `helm upgrade`·`helm rollback`·`kubectl edit`을 쓰지 않는다 (self-heal이 Git 상태로 되돌린다)

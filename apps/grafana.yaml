@@ -1,6 +1,6 @@
 # Grafana: Mimir·Loki·Tempo를 한 화면에서 조회하는 대시보드·알림
 # 차트는 외부(grafana-community/grafana. grafana/helm-charts의 grafana 차트는 지원 종료로 이전됨),
-# 설정값은 이 저장소 values/grafana.yaml
+# 설정값은 이 저장소 values/grafana.yaml, 대시보드는 이 저장소 charts/grafana-dashboards
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -19,6 +19,12 @@ spec:
     - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
       targetRevision: main
       ref: values
+    # 대시보드 JSON(charts/grafana-dashboards/dashboards/*.json)을 ConfigMap grafana-dashboards로 만든다
+    - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+      targetRevision: main
+      path: charts/grafana-dashboards
+      helm:
+        releaseName: grafana-dashboards
   destination:
     server: https://kubernetes.default.svc
     namespace: observability

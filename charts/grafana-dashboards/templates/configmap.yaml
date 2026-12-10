@@ -1,0 +1,11 @@
+# dashboards/*.json 파일을 전부 ConfigMap grafana-dashboards에 넣는다 (파일 이름 = 키)
+# Grafana(values/grafana.yaml의 dashboardsConfigMaps)가 이 ConfigMap을
+# /var/lib/grafana/dashboards/examguard 에 폴더로 마운트하고 30초마다 다시 읽는다.
+# .Files.Glob은 파일 내용을 템플릿으로 해석하지 않으므로 JSON 안의 범례 문법(중괄호 두 개)도 그대로 들어간다
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  labels: { app: grafana-dashboards }
+data:
+{{ (.Files.Glob "dashboards/*.json").AsConfig | indent 2 }}
