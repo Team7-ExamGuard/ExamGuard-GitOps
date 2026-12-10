@@ -1,0 +1,85 @@
+# Prometheus (차트 prometheus-community/prometheus 31.0.2, Prometheus 3.16) — 메트릭 수집기 (Agent 모드)
+# Agent 모드: 저장·조회·알림 기능 없이 "긁어 와서(scrape) Mimir로 보내기(remote_write)"만 한다
+# 같이 설치: kube-state-metrics(쿠버네티스 오브젝트 상태), node-exporter(노드 상태, 노드마다 1개)
+server:
+  replicaCount: 1                      # 2개면 같은 대상을 둘 다 긁어 Mimir에 중복 → 1개 (장비 장애 시 다른 노드로 다시 뜰 때까지 공백)
+  defaultFlagsOverride:                # 차트 기본 플래그는 저장(TSDB)용이라 Agent용으로 교체
+    - --agent
+    - --config.file=/etc/config/prometheus.yml
+    - --storage.agent.path=/data       # 아직 못 보낸 데이터를 잠깐 쌓는 곳(WAL)
+    - --web.enable-lifecycle           # 설정 변경 시 재시작 없이 다시 읽기 (configmap-reload가 호출)
+  persistentVolume:
+    enabled: false                     # emptyDir 사용. local-path 디스크는 노드에 묶여 그 노드가 꺼지면 다른 노드로 못 옮겨감
+  global:
+    scrape_interval: 30s               # 기본 수집 주기 (앱은 아래 annotated-pods에서 15s)
+    scrape_timeout: 10s
+    external_labels:
+      cluster: examguard               # 모든 메트릭에 cluster="examguard" (Alloy 때와 같게)
+  remoteWrite:
+    - url: http://mimir-gateway.observability.svc/api/v1/push
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { memory: 1536Mi }
+
+# Agent 모드에서는 규칙·알림을 쓸 수 없으므로 규칙 파일 목록을 비움 (알림 규칙은 Mimir ruler에서)
+serverFiles:
+  prometheus.yml:
+    rule_files: []
+
+# ── 수집 대상 (job) ──
+scrapeConfigs:
+  # 차트 기본 job 중 쓰지 않는 것
+  prometheus-pushgateway: { enabled: false }
+  kubernetes-services: { enabled: false }               # blackbox probe용
+  kubernetes-service-endpoints-slow: { enabled: false }
+  kubernetes-pods: { enabled: false }                   # prometheus.io/* 어노테이션용 → 아래 annotated-pods로 대체
+  kubernetes-pods-slow: { enabled: false }
+  kubernetes-api-servers: { enabled: false }            # API 서버 메트릭은 수만 개라 Mimir 부담이 큼 (Alloy 때도 수집 안 함)
+  # 그대로 쓰는 기본 job
+  #   prometheus: Agent 자신
+  #   kubernetes-nodes: kubelet / kubernetes-nodes-cadvisor: 컨테이너별 CPU·메모리
+  #   kubernetes-service-endpoints: prometheus.io/scrape 어노테이션이 붙은 Service (kube-state-metrics·node-exporter·CoreDNS)
+
+  # 앱 Pod: 기존 어노테이션 그대로 사용 (BE·Grafana·CNPG·ArgoCD)
+  #   k8s.grafana.com/scrape: "true"            → 수집 대상
+  #   k8s.grafana.com/metrics.portName: <이름>   → 이 이름의 컨테이너 포트만
+  #   k8s.grafana.com/metrics.path: <경로>       → 기본 /metrics
+  annotated-pods:
+    scrape_interval: 15s
+    kubernetes_sd_configs:
+      - role: pod
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_k8s_grafana_com_scrape]
+        action: keep
+        regex: "true"
+      - source_labels: [__meta_kubernetes_pod_phase]   # 끝났거나 아직 안 뜬 Pod 제외
+        action: drop
+        regex: Pending|Succeeded|Failed
+      - source_labels: [__meta_kubernetes_pod_annotation_k8s_grafana_com_metrics_portName]
+        target_label: __tmp_port_name
+      - source_labels: [__meta_kubernetes_pod_container_port_name]   # 포트 이름이 어노테이션 값과 같은 것만
+        action: keepequal
+        target_label: __tmp_port_name
+      - source_labels: [__meta_kubernetes_pod_annotation_k8s_grafana_com_metrics_path]
+        regex: (.+)
+        target_label: __metrics_path__
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_container_name]
+        target_label: container
+      - source_labels: [__meta_kubernetes_pod_node_name]
+        target_label: node
+
+# ── 같이 설치하는 것 ──
+kube-state-metrics:
+  enabled: true                        # Deployment 1개
+prometheus-node-exporter:
+  enabled: true                        # DaemonSet. 차트 기본값이 모든 NoSchedule taint를 허용해 CP 포함 6대에 뜸
+
+# ── 쓰지 않는 것 ──
+alertmanager:
+  enabled: false                       # 알림은 Mimir alertmanager 사용
+prometheus-pushgateway:
+  enabled: false

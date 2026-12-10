@@ -1,0 +1,29 @@
+# Prometheus(Agent 모드, 1개): 메트릭을 긁어 Mimir로 보냄 + kube-state-metrics·node-exporter 함께 설치
+# 차트는 외부(prometheus-community/prometheus), 설정값은 이 저장소 values/prometheus.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prometheus
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://prometheus-community.github.io/helm-charts
+      chart: prometheus
+      targetRevision: 31.0.2
+      helm:
+        releaseName: prometheus
+        valueFiles:
+          - $values/values/prometheus.yaml
+    - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
