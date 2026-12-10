@@ -9,8 +9,8 @@ tolerations:
     effect: NoSchedule
 
 resources:
-  requests: { cpu: 50m, memory: 64Mi }
-  limits: { memory: 256Mi }
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }            # 256Mi는 Worker에서 처음 뜰 때 옛 로그를 한꺼번에 읽다 OOMKilled
 
 service:
   enabled: false                       # 받는 포트가 없으므로 Service 불필요
@@ -23,6 +23,7 @@ customConfig:
   sources:
     pod_logs:
       type: kubernetes_logs            # 이 노드의 모든 컨테이너 로그 + Pod 정보(네임스페이스·라벨 등)
+      ignore_older_secs: 600           # 10분 넘게 안 바뀐 파일은 건너뜀 (끝난 Pod의 옛 로그를 다시 읽지 않게)
   transforms:
     add_app:
       type: remap                      # VRL 언어로 필드 가공
