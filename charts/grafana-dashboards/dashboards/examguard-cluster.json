@@ -1404,7 +1404,7 @@
         "type": "prometheus",
         "uid": "mimir"
       },
-      "description": "examguard-db(서비스)와 grafana-db(Grafana 설정). 장애조치 시 색이 바뀌는 시점이 전환 시각",
+      "description": "examguard-db의 Primary/Standby. 장애조치 시 색이 바뀌는 시점이 전환 시각",
       "gridPos": {
         "h": 7,
         "w": 12,
@@ -1418,7 +1418,7 @@
             "uid": "mimir"
           },
           "refId": "A",
-          "expr": "max by (pod) (cnpg_pg_replication_in_recovery{pod=~\"(examguard|grafana)-db-.*\"})",
+          "expr": "max by (pod) (cnpg_pg_replication_in_recovery{pod=~\"examguard-db-.*\"})",
           "legendFormat": "{{pod}}",
           "range": true
         }
@@ -1496,7 +1496,7 @@
             "uid": "mimir"
           },
           "refId": "A",
-          "expr": "max by (pod) (cnpg_pg_replication_lag{pod=~\"(examguard|grafana)-db-.*\"})",
+          "expr": "max by (pod) (cnpg_pg_replication_lag{pod=~\"examguard-db-.*\"})",
           "legendFormat": "{{pod}}",
           "range": true
         }
