@@ -18,6 +18,12 @@ spec:
     - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
       targetRevision: main
       ref: values
+    # 알림 규칙(charts/alert-rules/rules/*.yaml)을 ConfigMap mimir-alert-rules로 만든다 → ruler가 마운트해서 읽음
+    - repoURL: https://github.com/Team7-ExamGuard/ExamGuard-GitOps.git
+      targetRevision: main
+      path: charts/alert-rules
+      helm:
+        releaseName: alert-rules
   destination:
     server: https://kubernetes.default.svc
     namespace: observability

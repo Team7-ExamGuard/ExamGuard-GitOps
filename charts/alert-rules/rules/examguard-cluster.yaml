@@ -1,0 +1,50 @@
+# 클러스터·DB·ArgoCD 알림 — 쿼리는 대시보드(ExamGuard · 클러스터)와 같은 기준
+groups:
+  - name: kubernetes
+    interval: 30s
+    rules:
+      - alert: PodRestarted
+        expr: round(increase(kube_pod_container_status_restarts_total[10m])) >= 1
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.namespace }}/{{ $labels.pod }} 컨테이너 재시작"
+          description: "{{ $labels.container }} 컨테이너가 최근 10분 동안 {{ $value }}번 재시작함"
+
+      - alert: NodeNotReady
+        expr: kube_node_status_condition{condition="Ready", status="true"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "노드 {{ $labels.node }} NotReady"
+          description: "1분 넘게 Ready가 아님 (전원·네트워크·kubelet 확인)"
+
+  - name: database
+    interval: 30s
+    rules:
+      - alert: DbReplicationLagHigh
+        expr: max by (pod) (cnpg_pg_replication_lag{namespace="examguard", pod=~"examguard-db-.*"}) > 10
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "DB 복제 지연 {{ $value | humanizeDuration }} ({{ $labels.pod }})"
+          description: "Standby가 Primary보다 10초 넘게 뒤처진 상태가 2분 넘게 이어짐"
+
+      # Standby가 죽으면 lag 메트릭 자체가 사라져 위 알림이 울리지 않으므로 따로 둔다
+      - alert: DbStandbyNotStreaming
+        expr: max(cnpg_pg_replication_streaming_replicas{namespace="examguard", pod=~"examguard-db-.*"}) < 1
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "DB Standby 복제 끊김"
+          description: "스트리밍 중인 Standby가 없음 — 이 상태에서 Primary가 죽으면 넘겨받을 DB가 없음"
+
+  - name: argocd
+    interval: 30s
+    rules:
+      - alert: ArgoCDAppOutOfSync
+        expr: max by (name, sync_status) (argocd_app_info{sync_status!="Synced"}) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "ArgoCD 앱 {{ $labels.name }} {{ $labels.sync_status }}"
+          description: "Git과 클러스터 상태가 5분 넘게 다름 (sync 실패·self-heal 반복 확인)"

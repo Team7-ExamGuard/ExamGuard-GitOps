@@ -1,0 +1,10 @@
+# rules/*.yaml → ConfigMap mimir-alert-rules (파일 이름 = Mimir 규칙 namespace)
+# Mimir ruler(values/mimir.yaml)가 /etc/mimir-rules/anonymous 에 마운트하고 1분마다 다시 읽는다.
+# .Files.Glob은 내용을 템플릿으로 해석하지 않으므로 규칙 파일 안의 알림 문구 템플릿($labels·$value)이 그대로 들어간다
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mimir-alert-rules
+  labels: { app: mimir-alert-rules }
+data:
+{{ (.Files.Glob "rules/*.yaml").AsConfig | indent 2 }}

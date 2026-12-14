@@ -33,9 +33,10 @@ mimir:
     blocks_storage:                      # 버킷은 용도별로 따로 (같은 버킷이면 시작 오류)
       s3:
         bucket_name: mimir-blocks
-    ruler_storage:
-      s3:
-        bucket_name: mimir-ruler
+    ruler_storage:                       # 알림 규칙은 S3 대신 Git → ConfigMap → Pod 안 파일에서 읽음 (읽기 전용, UI·API로 수정 불가)
+      backend: local
+      local:
+        directory: /etc/mimir-rules      # 그 아래 <테넌트>/<파일>.yaml. 테넌트는 anonymous (multitenancy 끔)
     alertmanager_storage:
       s3:
         bucket_name: mimir-alertmanager
@@ -86,8 +87,14 @@ compactor:                     # S3의 작은 묶음을 큰 묶음으로 합치�
   replicas: 1
   persistentVolume: { enabled: true, size: 2Gi, storageClass: local-path }
   resources: { requests: { cpu: 50m, memory: 256Mi } }
-ruler:                         # 알림 규칙 평가 (12/04 작업에서 사용)
-  replicas: 2                  # 규칙 그룹을 나눠 맡음. 1개가 죽으면 남은 쪽이 넘겨받음
+ruler:                         # 알림 규칙 평가 (규칙 파일: charts/alert-rules/rules/*.yaml)
+  replicas: 2                  # 규칙 그룹을 나눠 맡음. 1개가 죽으면 남은 쪽이 넘겨받음 (둘 다 같은 ConfigMap을 읽음)
+  extraVolumes:
+    - name: alert-rules
+      configMap: { name: mimir-alert-rules }
+  extraVolumeMounts:
+    - name: alert-rules
+      mountPath: /etc/mimir-rules/anonymous   # /data는 ruler가 rule_path로 씀. subPath를 쓰면 ConfigMap 변경이 반영 안 됨
   topologySpreadConstraints:   # Worker마다 1개 (차트 기본값은 '되도록'이라 강제로 바꿈)
     maxSkew: 1
     topologyKey: kubernetes.io/hostname
@@ -95,8 +102,19 @@ ruler:                         # 알림 규칙 평가 (12/04 작업에서 사용
     nodeTaintsPolicy: Honor    # CP(taint)는 계산에서 뺌
     matchLabelKeys: [pod-template-hash]   # 새 버전 Pod끼리 따로 셈 (롤링 업데이트가 막히지 않게)
   resources: { requests: { cpu: 20m, memory: 128Mi } }
-alertmanager:                  # 알림 발송 (12/04 작업에서 사용)
+alertmanager:                  # 알림 묶기·발송 (ruler가 보낸 알림을 받음)
   replicas: 3                  # 알림 상태 3벌 복제. 1대가 죽어도 알림 계속
+  # 테넌트 설정을 따로 올리지 않으므로 이 설정을 그대로 씀. 보낼 곳(receiver)은 아직 없음
+  # → Grafana 알림 화면(데이터소스 Mimir Alertmanager)에서 확인
+  fallbackConfig: |
+    route:
+      receiver: default
+      group_by: [alertname, namespace]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+    receivers:
+      - name: default
   topologySpreadConstraints:   # Worker마다 1개
     maxSkew: 1
     topologyKey: kubernetes.io/hostname

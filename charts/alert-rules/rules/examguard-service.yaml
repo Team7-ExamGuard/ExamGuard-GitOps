@@ -1,0 +1,31 @@
+# ExamGuard 서비스 알림 — 쿼리는 대시보드(ExamGuard · 서비스)와 같은 기준
+# BE가 받은 요청 기준 (Gateway에서 막힌 요청은 BE 메트릭에 안 잡힘)
+# 임계값은 초기값 — 12/07 k6 기준선 측정 후 조정
+groups:
+  - name: examguard-service
+    interval: 30s
+    rules:
+      - alert: AnswerSaveFailureRateHigh
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{namespace="examguard", method="PUT", uri="/api/student/exams/{examId}/answers", status!~"2..|409"}[2m]))
+            or vector(0)
+          )
+          /
+          sum(rate(http_server_requests_seconds_count{namespace="examguard", method="PUT", uri="/api/student/exams/{examId}/answers"}[2m]))
+          > 0.01
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "답안 저장 실패율 {{ $value | humanizePercentage }}"
+          description: "답안 저장 요청 중 실패(2xx·409 외) 비율이 1%를 넘은 상태가 2분 넘게 이어짐"
+
+      - alert: ApiLatencyP95High
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="examguard", uri!~"/actuator.*"}[5m])))
+          > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "API P95 응답 시간 {{ $value | humanizeDuration }}"
+          description: "actuator를 뺀 전체 API의 P95가 1초를 넘은 상태가 5분 넘게 이어짐"

@@ -99,6 +99,17 @@ datasources:
             search: false
             metrics: false
 
+      # 알림: 규칙은 Mimir ruler(charts/alert-rules)가 평가하고 Mimir Alertmanager로 보냄.
+      # 규칙 목록은 위 Mimir 데이터소스로, 지금 울리는 알림은 이 데이터소스로 Grafana 알림 화면에서 본다
+      - name: Mimir Alertmanager
+        uid: mimir-alertmanager
+        type: alertmanager
+        url: http://mimir-gateway.observability.svc   # /alertmanager 경로는 Grafana가 붙임
+        editable: false
+        jsonData:
+          implementation: mimir
+          handleGrafanaManagedAlerts: false          # Grafana 자체 알림은 안 씀
+
 # ── 대시보드: charts/grafana-dashboards/dashboards/*.json → ConfigMap grafana-dashboards → Pod에 폴더로 마운트 ──
 # ConfigMap은 apps/grafana.yaml의 세 번째 source(이 저장소 차트 charts/grafana-dashboards)가 만든다.
 # UI에서 고쳐도 저장되지 않음(allowUiUpdates: false) → JSON을 고쳐 push하면 30초 안에 반영

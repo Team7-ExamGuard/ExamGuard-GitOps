@@ -5,7 +5,7 @@ ArgoCD가 ExamGuard 클러스터에 배포하는 매니페스트 저장소. 이 
 ```
 bootstrap/  app-of-apps 루트 Application (처음 한 번만 kubectl apply)
 apps/       ArgoCD Application 정의. 파일 하나 = 배포 단위 하나
-charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute / grafana-dashboards: Grafana 대시보드 JSON)
+charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙)
 values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 ```
 
@@ -33,6 +33,7 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 - metrics-server(`kube-system`, 2개·장비 분산)는 HPA·`kubectl top`용 현재 CPU·메모리만 제공한다 (기록은 위 Mimir 경로)
 - Grafana 데이터소스: Mimir(`mimir`, 기본)·Loki(`loki`)·Tempo(`tempo`), `values/grafana.yaml`에서 등록. 로그의 `trace_id` → Tempo 링크, 트레이스 span → 같은 trace ID의 Loki 로그로 이동
 - Grafana 대시보드: `ExamGuard` 폴더의 `ExamGuard · 서비스`(API·답안 저장·BE 리소스·로그), `ExamGuard · 클러스터`(노드·Pod·DB 복제·ArgoCD)
+- 알림: `charts/alert-rules/rules/*.yaml` → ConfigMap → Mimir ruler(2개)가 평가 → Mimir Alertmanager(3개). Grafana 알림 화면에서 규칙(데이터소스 Mimir)과 울리는 알림(데이터소스 Mimir Alertmanager)을 본다. 보낼 곳(receiver)은 아직 없음
 
 ## 시작
 
@@ -47,5 +48,6 @@ Grafana UI: `http://grafana.examguard.internal` (맥북 `/etc/hosts`에 `192.168
 - 배포 버전 변경: 자동. BE·FE main에 머지되면 CI(`update-gitops` 잡)가 `charts/examguard/values.yaml`의 이미지 `tag`를 커밋 SHA로 바꿔 push하고, ArgoCD가 3분 안에 sync한다
 - CI도 이 저장소 main에 커밋하므로, 손으로 고치기 전에는 항상 `git pull`
 - 대시보드 변경: UI에서는 저장되지 않는다. `charts/grafana-dashboards/dashboards/*.json`을 고치거나 새 JSON을 넣고 push하면 ArgoCD가 ConfigMap을 바꾸고 Grafana가 30초 안에 다시 읽는다 (uid는 파일마다 다르게). UI에서 고친 뒤 대시보드 설정 → JSON Model을 복사해 붙여 넣어도 된다
+- 알림 규칙 변경: UI·API로는 못 고친다(읽기 전용). `charts/alert-rules/rules/*.yaml`을 고치거나 새 파일을 넣고 push하면 ArgoCD가 ConfigMap을 바꾸고 ruler가 1분 안에 다시 읽는다
 - 되돌리기: 해당 커밋을 `git revert` 후 push
 - ArgoCD로 넘긴 뒤에는 `helm upgrade`·`helm rollback`·`kubectl edit`을 쓰지 않는다 (self-heal이 Git 상태로 되돌린다)
