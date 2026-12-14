@@ -2,7 +2,10 @@ backend:
   image:
     repository: ghcr.io/team7-examguard/examguard-backend
     tag: "50806c4a4338724a9c57717642593c0ab71c5024"
-  replicas: 3
+  autoscaling:                   # HPA가 replicas를 정함 (Deployment에는 replicas를 적지 않음)
+    minReplicas: 3               # Worker마다 1개는 항상 유지 (장비 1대 장애 대비)
+    maxReplicas: 6               # Pod당 DB 커넥션 10개 × 6 = 60 < Postgres max_connections 100
+    targetCPUUtilization: 70     # requests 250m의 70% = 평균 175m을 넘으면 늘림
   resources:
     requests: { cpu: 250m, memory: 768Mi }
     limits: { memory: 1Gi }      # CPU limit은 두지 않음 (JVM이 CPU 제한에 걸려 느려지는 것 방지)

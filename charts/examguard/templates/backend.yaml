@@ -4,7 +4,7 @@ metadata:
   name: examguard-backend
   labels: { app: examguard-backend }
 spec:
-  replicas: {{ .Values.backend.replicas }}
+  # replicas는 적지 않는다: 아래 HPA가 정함 (적어 두면 ArgoCD sync 때마다 HPA가 늘린 개수가 되돌려짐)
   selector:
     matchLabels: { app: examguard-backend }
   template:
@@ -72,3 +72,28 @@ spec:
   selector: { app: examguard-backend }
   ports:
     - { name: http, port: 8080, targetPort: http }
+---
+# BE Pod 수 자동 조절 (metrics-server의 CPU 사용량 기준. 메모리는 JVM 힙이 잘 줄지 않아 기준으로 쓰지 않음)
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: examguard-backend
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: examguard-backend
+  minReplicas: {{ .Values.backend.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.backend.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.backend.autoscaling.targetCPUUtilization }}
+  behavior:
+    scaleDown:                   # 부하가 잠깐 줄었다고 한꺼번에 줄이지 않게: 5분 지켜보고 1분에 1개씩
+      stabilizationWindowSeconds: 300
+      policies:
+        - { type: Pods, value: 1, periodSeconds: 60 }
