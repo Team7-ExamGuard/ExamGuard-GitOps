@@ -30,6 +30,7 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 
 - 앱 메트릭 수집 대상: Pod에 `k8s.grafana.com/scrape: "true"`와 `k8s.grafana.com/metrics.portName`(필요하면 `metrics.path`)을 붙이면 Prometheus의 `annotated-pods` 잡이 15초마다 수집한다
 - Prometheus Agent는 1개라 그 노드가 꺼지면 다른 노드에 다시 뜰 때까지(약 5분) 메트릭이 빈다
+- metrics-server(`kube-system`, 2개·장비 분산)는 HPA·`kubectl top`용 현재 CPU·메모리만 제공한다 (기록은 위 Mimir 경로)
 - Grafana 데이터소스: Mimir(`mimir`, 기본)·Loki(`loki`)·Tempo(`tempo`), `values/grafana.yaml`에서 등록. 로그의 `trace_id` → Tempo 링크, 트레이스 span → 같은 trace ID의 Loki 로그로 이동
 - Grafana 대시보드: `ExamGuard` 폴더의 `ExamGuard · 서비스`(API·답안 저장·BE 리소스·로그), `ExamGuard · 클러스터`(노드·Pod·DB 복제·ArgoCD)
 

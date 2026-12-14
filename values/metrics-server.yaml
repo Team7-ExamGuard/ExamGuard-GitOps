@@ -1,0 +1,16 @@
+# metrics-server (차트 kubernetes-sigs/metrics-server 3.14.0, metrics-server 0.9.0)
+# kubelet에서 15초마다 현재 값만 받아 메모리에 둠 (기록은 Prometheus Agent → Mimir가 담당)
+replicas: 2                    # HPA는 이 API만 봄 → 1개면 그 장비가 꺼졌을 때 HPA가 멈춤
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+topologySpreadConstraints:     # 물리 장비(zone)마다 최대 1개
+  - maxSkew: 1
+    topologyKey: topology.kubernetes.io/zone
+    whenUnsatisfiable: DoNotSchedule
+    labelSelector:
+      matchLabels:
+        app.kubernetes.io/name: metrics-server
+        app.kubernetes.io/instance: metrics-server
+args:
+  - --kubelet-insecure-tls     # kubeadm 기본 kubelet 인증서가 자체 서명이라 검증 생략 (serverTLSBootstrap 안 씀)
