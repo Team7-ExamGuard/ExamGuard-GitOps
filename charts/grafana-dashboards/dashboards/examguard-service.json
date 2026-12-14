@@ -309,7 +309,19 @@
           "color": {
             "mode": "thresholds"
           },
-          "mappings": [],
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "null+nan",
+                "result": {
+                  "text": "요청 없음",
+                  "color": "#808080",
+                  "index": 0
+                }
+              }
+            }
+          ],
           "decimals": 2
         },
         "overrides": []
@@ -317,7 +329,7 @@
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
           "fields": "",
           "values": false
