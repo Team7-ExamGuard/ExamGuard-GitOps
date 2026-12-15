@@ -20,6 +20,10 @@ server:
   resources:
     requests: { cpu: 100m, memory: 512Mi }
     limits: { memory: 1536Mi }
+  # 노드가 끊기면 쿠버네티스 기본값으로는 5분(300초) 뒤에야 다른 노드로 옮겨짐 → 1개짜리라 그동안 메트릭이 빔. 30초로 줄임
+  tolerations:
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
 
 # Agent 모드에서는 규칙·알림을 쓸 수 없으므로 규칙 파일 목록을 비움 (알림 규칙은 Mimir ruler에서)
 serverFiles:
@@ -45,7 +49,7 @@ scrapeConfigs:
   #   kubernetes-nodes: kubelet / kubernetes-nodes-cadvisor: 컨테이너별 CPU·메모리
   #   kubernetes-service-endpoints: prometheus.io/scrape 어노테이션이 붙은 Service (kube-state-metrics·node-exporter·CoreDNS)
 
-  # 앱 Pod: 기존 어노테이션 그대로 사용 (BE·Grafana·CNPG·ArgoCD)
+  # 앱 Pod: 기존 어노테이션 그대로 사용 (BE·Grafana·CNPG·ArgoCD·Envoy 프록시)
   #   k8s.grafana.com/scrape: "true"            → 수집 대상
   #   k8s.grafana.com/metrics.portName: <이름>   → 이 이름의 컨테이너 포트만
   #   k8s.grafana.com/metrics.path: <경로>       → 기본 /metrics
@@ -80,6 +84,10 @@ scrapeConfigs:
 # ── 같이 설치하는 것 ──
 kube-state-metrics:
   enabled: true                        # Deployment 1개
+  # 노드가 끊기면 쿠버네티스 기본값으로는 5분(300초) 뒤에야 다른 노드로 옮겨짐 → 1개짜리라 그동안 kube_* 메트릭(노드 NotReady 알림 포함)이 빔. 30초로 줄임
+  tolerations:
+    - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+    - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
 prometheus-node-exporter:
   enabled: true                        # DaemonSet. 차트 기본값이 모든 NoSchedule taint를 허용해 CP 포함 6대에 뜸
 

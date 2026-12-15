@@ -24,11 +24,22 @@ spec:
           matchLabelKeys: [pod-template-hash]
           labelSelector:
             matchLabels: { app: examguard-backend }
+      # 노드가 끊기면 기본 5분(300초) 뒤에야 다른 노드에 새로 뜸 → 장비 장애 실험 동안 Pod 1개가 빈 채로 남음. 30초로 줄임
+      tolerations:
+        - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+        - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+      # preStop 10초 + Spring graceful shutdown(처리 중 요청 마무리, 최대 30초) + 여유
+      terminationGracePeriodSeconds: 45
       containers:
         - name: backend
           image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
           ports:
             - { name: http, containerPort: 8080 }
+          # 종료 신호와 라우팅 제외(Envoy·kube-proxy 반영)가 동시에 시작되므로,
+          # 10초 동안 요청을 계속 받으며 반영을 기다린 뒤 종료 (롤링 업데이트·drain 때 요청 실패 방지)
+          lifecycle:
+            preStop:
+              sleep: { seconds: 10 }
           env:
             - name: DB_URL
               value: jdbc:postgresql://examguard-db-rw:5432/examguard

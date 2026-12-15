@@ -1,0 +1,29 @@
+# 정문(Envoy)이 BE·FE로 요청을 넘길 때의 규칙 (Envoy Gateway BackendTrafficPolicy)
+# 장비 전원이 꺼지면 그 노드의 Pod가 라우팅에서 빠지기까지 40~50초(노드 NotReady 판정) 걸린다.
+# 그동안 요청 일부가 죽은 Pod로 가므로, 연결 실패는 다른 Pod로 재시도하고 그 Pod는 잠시 빼 둔다.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: examguard
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: examguard              # httproute.yaml (/api → BE, / → FE)
+  timeout:
+    tcp:
+      connectTimeout: 2s           # 같은 내부망이라 연결은 ms 단위. 꺼진 Pod에 연결을 기다리는 시간 (기본 10초)
+  retry:
+    numRetries: 2
+    retryOn:
+      # 요청이 앱에 닿기 전에 실패한 경우만 재시도 → 제출(POST)처럼 두 번 처리되면 안 되는 요청도 안전
+      # 응답 지연·5xx는 재시도하지 않음 (앱이 이미 처리했을 수 있음)
+      triggers: [connect-failure, reset-before-request]
+    perRetry:
+      backOff: { baseInterval: 100ms, maxInterval: 1s }
+  healthCheck:
+    passive:                       # 실제 요청 결과로 고장 난 Pod를 잠시 제외 (Envoy outlier detection)
+      splitExternalLocalOriginErrors: true   # 연결 실패(로컬 오류)와 앱의 5xx 응답을 따로 셈
+      consecutiveLocalOriginFailures: 3      # 연결 실패 3번 연속이면 제외
+      baseEjectionTime: 30s                  # 30초 뒤 다시 넣어 보고, 또 실패하면 더 길게 제외
+      maxEjectionPercent: 50                 # 한 번에 절반까지만 제외 (BE 3개 중 1개, 장비 1대 장애 대응)

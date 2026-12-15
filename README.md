@@ -5,7 +5,7 @@ ArgoCD가 ExamGuard 클러스터에 배포하는 매니페스트 저장소. 이 
 ```
 bootstrap/  app-of-apps 루트 Application (처음 한 번만 kubectl apply)
 apps/       ArgoCD Application 정의. 파일 하나 = 배포 단위 하나
-charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙)
+charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA·정문 트래픽 정책 / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙)
 values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 ```
 
@@ -29,7 +29,7 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 | 쿠버네티스 이벤트 | OTel Collector (`otel-events`) | 1 (중복 방지) | API 서버 이벤트 → Loki OTLP (`service_name="kubernetes-events"`) |
 
 - 앱 메트릭 수집 대상: Pod에 `k8s.grafana.com/scrape: "true"`와 `k8s.grafana.com/metrics.portName`(필요하면 `metrics.path`)을 붙이면 Prometheus의 `annotated-pods` 잡이 15초마다 수집한다
-- Prometheus Agent는 1개라 그 노드가 꺼지면 다른 노드에 다시 뜰 때까지(약 5분) 메트릭이 빈다
+- Prometheus Agent는 1개라 그 노드가 꺼지면 다른 노드에 다시 뜰 때까지(약 1~2분: 노드 NotReady 판정 40~50초 + 축출 대기 30초 + 기동) 메트릭이 빈다. kube-state-metrics·Grafana·otel-events도 1개라 축출 대기를 기본 5분에서 30초로 줄였다
 - metrics-server(`kube-system`, 2개·장비 분산)는 HPA·`kubectl top`용 현재 CPU·메모리만 제공한다 (기록은 위 Mimir 경로)
 - Grafana 데이터소스: Mimir(`mimir`, 기본)·Loki(`loki`)·Tempo(`tempo`), `values/grafana.yaml`에서 등록. 로그의 `trace_id` → Tempo 링크, 트레이스 span → 같은 trace ID의 Loki 로그로 이동
 - Grafana 대시보드: `ExamGuard` 폴더의 `ExamGuard · 서비스`(API·답안 저장·BE 리소스·로그), `ExamGuard · 클러스터`(노드·Pod·DB 복제·ArgoCD)

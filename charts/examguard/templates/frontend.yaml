@@ -19,11 +19,18 @@ spec:
           matchLabelKeys: [pod-template-hash]
           labelSelector:
             matchLabels: { app: examguard-frontend }
+      # 노드가 끊기면 기본 5분(300초) 뒤에야 다른 노드에 새로 뜸 → 장비 장애 실험 동안 Pod 1개만 남음. 30초로 줄임
+      tolerations:
+        - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+        - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
       containers:
         - name: frontend
           image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
           ports:
             - { name: http, containerPort: 8080 }
+          lifecycle:                     # 라우팅에서 빠질 때까지 5초 기다린 뒤 nginx 종료 (BE와 같은 이유)
+            preStop:
+              sleep: { seconds: 5 }
           env:
             # nginx resolver는 짧은 이름을 못 찾으므로 전체 주소(FQDN)로
             - name: API_UPSTREAM

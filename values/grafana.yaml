@@ -7,6 +7,10 @@ replicas: 1
 resources:
   requests: { cpu: 50m, memory: 128Mi }
   limits: { memory: 512Mi }
+# 노드가 끊기면 쿠버네티스 기본값으로는 5분(300초) 뒤에야 다른 노드로 옮겨짐 → 1개짜리라 그동안 Grafana 화면이 안 열림. 30초로 줄임
+tolerations:
+  - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+  - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
 
 # admin 계정: 클러스터에서 직접 만든 Secret을 쓴다 (Git에 비밀번호를 두지 않음).
 # 차트가 무작위 비밀번호를 만들게 두면 ArgoCD가 렌더링할 때마다 값이 바뀌어 계속 OutOfSync가 됨

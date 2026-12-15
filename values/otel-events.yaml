@@ -16,6 +16,10 @@ presets:
 resources:
   requests: { cpu: 20m, memory: 64Mi }
   limits: { memory: 256Mi }
+# 노드가 끊기면 쿠버네티스 기본값으로는 5분(300초) 뒤에야 다른 노드로 옮겨짐 → 1개짜리라 그동안 이벤트 기록이 빔. 30초로 줄임
+tolerations:
+  - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+  - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
 
 # 받는 포트가 필요 없음 (스스로 API 서버를 구독) → 포트와 Service 모두 끔
 service:
