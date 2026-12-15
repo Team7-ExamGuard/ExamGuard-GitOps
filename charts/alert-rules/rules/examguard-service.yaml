@@ -20,6 +20,15 @@ groups:
           summary: "답안 저장 실패율 {{ $value | humanizePercentage }}"
           description: "답안 저장 요청 중 실패(2xx·409 외) 비율이 1%를 넘은 상태가 2분 넘게 이어짐"
 
+      # BE가 전부 죽으면 BE 메트릭도 사라져 위 실패율 알림이 울리지 않으므로 Pod 수로 따로 본다
+      - alert: ServiceUnavailable
+        expr: sum by (deployment) (kube_deployment_status_replicas_available{namespace="examguard", deployment=~"examguard-backend|examguard-frontend"}) == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.deployment }} 사용 가능한 Pod 0개"
+          description: "1분 넘게 요청을 받을 수 있는 Pod가 없음 — 학생 접속 전체 실패"
+
       - alert: ApiLatencyP95High
         expr: |
           histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{namespace="examguard", uri!~"/actuator.*"}[5m])))
