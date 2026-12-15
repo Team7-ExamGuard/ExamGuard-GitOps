@@ -1179,7 +1179,7 @@
         "type": "prometheus",
         "uid": "mimir"
       },
-      "description": "Primary에 붙어 WAL을 받고 있는 Standby 수 (목표 1)",
+      "description": "Primary에 붙어 WAL을 받고 있는 Standby 수 (목표 2, 1이면 주황)",
       "gridPos": {
         "h": 4,
         "w": 6,
@@ -1210,8 +1210,12 @@
                 "value": null
               },
               {
-                "color": "green",
+                "color": "orange",
                 "value": 1
+              },
+              {
+                "color": "green",
+                "value": 2
               }
             ]
           },

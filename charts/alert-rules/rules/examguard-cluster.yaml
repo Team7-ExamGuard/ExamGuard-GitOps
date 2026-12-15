@@ -38,6 +38,15 @@ groups:
           summary: "DB Standby 복제 끊김"
           description: "스트리밍 중인 Standby가 없음 — 이 상태에서 Primary가 죽으면 넘겨받을 DB가 없음"
 
+      # Standby 2개 중 1개만 빠진 상태: 서비스·동기 복제는 유지되지만 여유가 없음 (위 알림은 0개일 때만 울림)
+      - alert: DbStandbyDegraded
+        expr: max(cnpg_pg_replication_streaming_replicas{namespace="examguard", pod=~"examguard-db-.*"}) == 1
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "DB Standby 1개만 스트리밍 중"
+          description: "Standby 2개 중 1개가 2분 넘게 빠져 있음 — 장비 1대가 더 꺼지면 동기 복제가 끊김"
+
   - name: argocd
     interval: 30s
     rules:
