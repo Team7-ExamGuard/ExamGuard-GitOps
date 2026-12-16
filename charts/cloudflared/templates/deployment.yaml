@@ -1,5 +1,5 @@
 # cloudflared가 클러스터 안에서 Cloudflare로 아웃바운드 연결을 열고, 그 연결로 들어온 요청을 Envoy Gateway로 넘긴다
-# 공유기 뒤 이중 NAT라 포트포워딩이 안 되므로 이 방식. 각 Pod가 Cloudflare 데이터센터 2곳에 연결 4개씩을 유지하고,
+# 들어오는 연결을 받지 않으므로 공인 IP·포트포워딩이 필요 없다. 각 Pod가 Cloudflare 엣지에 연결 4개를 유지하고,
 # 한 Pod가 끊기면 Cloudflare가 남은 Pod로 보낸다
 apiVersion: apps/v1
 kind: Deployment

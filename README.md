@@ -46,7 +46,7 @@ Grafana UI: `http://grafana.examguard.internal` (맥북 `/etc/hosts`에 `192.168
 
 ## 외부 접속 주소 (Cloudflare Tunnel, 시연용)
 
-서비스 시연(외부 폰 접속 포함)은 `https://examguard.space`로 한다. 강의실 Wi-Fi 뒤 이중 NAT라 포트포워딩이 안 되므로, 클러스터 안 cloudflared(`cloudflared` Application, 장비마다 1개)가 Cloudflare로 먼저 연결을 열어 두고 그 연결로 요청을 받는다.
+서비스 시연(외부 폰 접속 포함)은 `https://examguard.space`로 한다. 클러스터 안 cloudflared(`cloudflared` Application, 장비마다 1개)가 Cloudflare로 아웃바운드 연결을 열어 두고 그 연결로 요청을 받으므로, 공인 IP나 공유기 포트포워딩이 필요 없다.
 
 ```
 폰·브라우저 ─https→ Cloudflare(인증서) ─터널→ cloudflared ─→ Envoy Gateway ─→ HTTPRoute (/api → BE, / → FE)
@@ -78,19 +78,32 @@ Grafana UI: `http://grafana.examguard.internal` (맥북 `/etc/hosts`에 `192.168
 4. 확인: `kubectl -n cloudflared get pods -o wide`(3개 Ready, 장비마다 1개) → 맥북에서 `cloudflared tunnel info examguard`(연결된 cloudflared 3개) → 폰 LTE로 `https://examguard.space` 로그인
 5. Cloudflare 대시보드 → SSL/TLS → Edge Certificates → Always Use HTTPS를 켠다 (http로 들어와도 https로 보냄)
 
-공개 전에 admin 비밀번호를 바꾼다. 시드 계정은 모두 `1234`이고 비밀번호 변경 API가 없으므로 DB를 직접 고친다. 맥북에서 `htpasswd -nBC 10 admin`으로 새 비밀번호를 두 번 입력하면 `admin:` 뒤에 bcrypt 해시(`$2y$10$...`)가 나온다. CP 노드에서 그 해시를 Primary에 넣는다 (`UPDATE 1`이면 끝).
+공개 전에 시드 계정 비밀번호를 바꾼다. 시드 계정(`admin`, `student1`~`student300`)은 모두 `1234`이고 비밀번호 변경 API가 없으므로 DB의 bcrypt 해시를 직접 바꾼다. admin은 따로, 학생 300명은 k6가 같은 비밀번호로 로그인하므로 공통 비밀번호 하나로 한다.
 
-```bash
-read -rp 'bcrypt 해시: ' H
-P=$(kubectl -n examguard get pod -l cnpg.io/cluster=examguard-db,cnpg.io/instanceRole=primary -o name)
-kubectl -n examguard exec -i "$P" -c postgres -- psql -d examguard -v h="$H" <<'SQL'
-UPDATE users SET password = :'h' WHERE login_id = 'admin';
-SQL
-unset H
-```
+1. 맥북에서 해시를 만든다. 비밀번호를 두 번 입력하면 `admin:`·`student:` 뒤에 해시(`$2y$10$...`)가 나온다 (`-B` bcrypt, `-C 10` 시드와 같은 cost)
 
+   ```bash
+   htpasswd -nBC 10 admin
+   htpasswd -nBC 10 student
+   ```
+
+2. CP 노드에서 두 해시를 Primary에 넣는다 (`UPDATE 1`, `UPDATE 300`이면 끝)
+
+   ```bash
+   read -rp 'admin 해시: ' A
+   read -rp 'student 해시: ' S
+   P=$(kubectl -n examguard get pod -l cnpg.io/cluster=examguard-db,cnpg.io/instanceRole=primary -o name)
+   kubectl -n examguard exec -i "$P" -c postgres -- psql -d examguard -v a="$A" -v s="$S" <<'SQL'
+   UPDATE users SET password = :'a' WHERE login_id = 'admin';
+   UPDATE users SET password = :'s' WHERE role = 'STUDENT';
+   SQL
+   unset A S
+   ```
+
+- 바꾸기 전에 발급된 JWT는 만료(`access-token-validity: 3h`)까지 유효하다
+- k6는 `-e PASSWORD=<학생 비밀번호> -e ADMIN_PASSWORD=<admin 비밀번호>`를 붙여 실행한다 (`ExamGuard-BE/k6/exam.js`, 없으면 `1234`로 로그인해 실패)
 - DB를 새로 만들면 시드(`1234`)로 돌아가므로 다시 한다
-- 학생 계정(`student1`~`student300`, `1234`)은 k6·시연에 그대로 쓴다. 그래서 시연·녹화가 아닐 때는 터널을 닫아 둔다: `values.yaml`의 `replicas`를 `0`으로 push (다시 열 때 `3`)
+- 시연·녹화가 아닐 때는 터널을 닫아 둘 수 있다: `values.yaml`의 `replicas`를 `0`으로 push (다시 열 때 `3`)
 - 주소를 아예 없앨 때: `replicas: 0`으로 연결을 모두 끊은 뒤 맥북에서 `cloudflared tunnel delete examguard`, Cloudflare DNS에서 CNAME 삭제
 
 ## 변경 방법
