@@ -26,7 +26,7 @@ grafana.ini:
     check_for_updates: false           # 외부로 업데이트 확인 요청 안 보냄
     reporting_enabled: false
 
-# UI를 정문(192.168.1.200)에 호스트 이름으로 연결 (ArgoCD와 같은 방식)
+# UI를 Envoy Gateway(192.168.1.200)에 호스트 이름으로 연결 (ArgoCD와 같은 방식)
 # 맥북 /etc/hosts: 192.168.1.200 grafana.examguard.internal
 route:
   main:

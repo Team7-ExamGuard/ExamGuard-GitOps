@@ -5,7 +5,7 @@ ArgoCD가 ExamGuard 클러스터에 배포하는 매니페스트 저장소. 이 
 ```
 bootstrap/  app-of-apps 루트 Application (처음 한 번만 kubectl apply)
 apps/       ArgoCD Application 정의. 파일 하나 = 배포 단위 하나
-charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA·정문 트래픽 정책 / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙 / cloudflared: 시연용 외부 https 주소)
+charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA·Envoy Gateway 트래픽 정책 / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙 / cloudflared: 시연용 외부 https 주소)
 values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 ```
 

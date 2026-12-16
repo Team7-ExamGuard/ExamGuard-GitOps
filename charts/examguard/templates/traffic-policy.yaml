@@ -1,4 +1,4 @@
-# 정문(Envoy)이 BE·FE로 요청을 넘길 때의 규칙 (Envoy Gateway BackendTrafficPolicy)
+# Envoy Gateway가 BE·FE로 요청을 넘길 때의 규칙 (BackendTrafficPolicy)
 # 장비 전원이 꺼지면 그 노드의 Pod가 라우팅에서 빠지기까지 40~50초(노드 NotReady 판정) 걸린다.
 # 그동안 요청 일부가 죽은 Pod로 가므로, 연결 실패는 다른 Pod로 재시도하고 그 Pod는 잠시 빼 둔다.
 apiVersion: gateway.envoyproxy.io/v1alpha1
