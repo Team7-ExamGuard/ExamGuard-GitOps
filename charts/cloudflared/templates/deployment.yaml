@@ -1,0 +1,80 @@
+# cloudflared가 클러스터 안에서 Cloudflare로 아웃바운드 연결을 열고, 그 연결로 들어온 요청을 Envoy Gateway로 넘긴다
+# 공유기 뒤 이중 NAT라 포트포워딩이 안 되므로 이 방식. 각 Pod가 Cloudflare 데이터센터 2곳에 연결 4개씩을 유지하고,
+# 한 Pod가 끊기면 Cloudflare가 남은 Pod로 보낸다
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  labels: { app: cloudflared }
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: { app: cloudflared }
+  template:
+    metadata:
+      labels: { app: cloudflared }
+      annotations:
+        # 설정이 바뀌면 Pod를 새로 띄움 (cloudflared는 실행 중에 설정 파일을 다시 읽지 않음)
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        # Prometheus Agent가 /metrics를 15초마다 수집 (터널 연결 수·요청 수·오류)
+        k8s.grafana.com/scrape: "true"
+        k8s.grafana.com/metrics.portName: metrics
+    spec:
+      # 물리 장비마다 1개 (Envoy 프록시와 같은 기준). 한 장비에만 있으면 그 장비가 꺼질 때 외부 접속이 끊김
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          nodeTaintsPolicy: Honor
+          matchLabelKeys: [pod-template-hash]
+          labelSelector:
+            matchLabels: { app: cloudflared }
+      # 노드가 끊기면 기본 5분 뒤에야 다른 노드에 새로 뜸 → 30초로 줄임 (BE·FE와 같음)
+      tolerations:
+        - { key: node.kubernetes.io/unreachable, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+        - { key: node.kubernetes.io/not-ready, operator: Exists, effect: NoExecute, tolerationSeconds: 30 }
+      # 종료 신호를 받으면 새 요청은 다른 Pod로 넘기고 처리 중인 요청을 최대 30초(cloudflared 기본값) 마무리
+      terminationGracePeriodSeconds: 40
+      # 인터넷에서 들어오는 요청을 직접 받는 Pod라 권한을 최소로 (파일 쓰기·권한 상승 없음)
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: cloudflared
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          args: [tunnel, --config, /etc/cloudflared/config/config.yaml, run]
+          ports:
+            - { name: metrics, containerPort: 2000 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          # /ready: Cloudflare와 연결이 1개 이상이면 200
+          readinessProbe:          # 롤링 업데이트 때 새 Pod가 연결된 뒤에야 옛 Pod를 내림
+            httpGet: { path: /ready, port: metrics }
+            periodSeconds: 5
+          livenessProbe:           # 연결이 30초 넘게 하나도 없으면 다시 시작
+            httpGet: { path: /ready, port: metrics }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - { name: config, mountPath: /etc/cloudflared/config, readOnly: true }
+            - { name: creds, mountPath: /etc/cloudflared/creds, readOnly: true }
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap: { name: cloudflared }
+        - name: creds              # Secret이 아직 없으면 Pod는 만들어질 때까지 기다렸다가 뜸
+          secret: { secretName: {{ .Values.tunnel.credentialsSecret }} }
+---
+# 노드 점검(drain) 때 한 번에 1개만 내려감 (Envoy 프록시와 같음)
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloudflared
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: cloudflared }

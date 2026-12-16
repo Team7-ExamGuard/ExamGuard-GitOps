@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cloudflared
+description: 서비스 시연용 외부 https 주소 (Cloudflare Tunnel → Envoy Gateway)
+type: application
+version: 0.1.0

@@ -5,7 +5,7 @@ ArgoCD가 ExamGuard 클러스터에 배포하는 매니페스트 저장소. 이 
 ```
 bootstrap/  app-of-apps 루트 Application (처음 한 번만 kubectl apply)
 apps/       ArgoCD Application 정의. 파일 하나 = 배포 단위 하나
-charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA·정문 트래픽 정책 / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙)
+charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA·정문 트래픽 정책 / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙 / cloudflared: 시연용 외부 https 주소)
 values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 ```
 
@@ -16,6 +16,7 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
   - `examguard-db-app`: CloudNativePG가 만든 DB 접속 정보
   - `examguard-jwt`: JWT 서명 키 (`kubectl create secret generic examguard-jwt -n examguard --from-literal=JWT_SECRET="$(openssl rand -base64 48)"`)
   - `grafana-admin`: Grafana admin 계정 (`kubectl create secret generic grafana-admin -n observability --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 24)"`). 클러스터를 새로 만들 때는 `observability` 네임스페이스가 아직 없으니 `kubectl create namespace observability`를 먼저 한다
+  - `cloudflared-credentials` (`cloudflared` 네임스페이스): Cloudflare 터널 인증 JSON. 만드는 방법은 아래 [외부 접속 주소](#외부-접속-주소-cloudflare-tunnel-시연용)
 
 ## 관측 구성 (observability 네임스페이스)
 
@@ -42,6 +43,55 @@ kubectl apply -f bootstrap/root.yaml
 ```
 
 Grafana UI: `http://grafana.examguard.internal` (맥북 `/etc/hosts`에 `192.168.1.200 grafana.examguard.internal`, 로그인 정보는 `grafana-admin` Secret)
+
+## 외부 접속 주소 (Cloudflare Tunnel, 시연용)
+
+서비스 시연(외부 폰 접속 포함)은 `https://examguard.space`로 한다. 강의실 Wi-Fi 뒤 이중 NAT라 포트포워딩이 안 되므로, 클러스터 안 cloudflared(`cloudflared` Application, 장비마다 1개)가 Cloudflare로 먼저 연결을 열어 두고 그 연결로 요청을 받는다.
+
+```
+폰·브라우저 ─https→ Cloudflare(인증서) ─터널→ cloudflared ─→ Envoy Gateway ─→ HTTPRoute (/api → BE, / → FE)
+```
+
+- 밖에 여는 것은 `charts/cloudflared/templates/configmap.yaml`의 ingress 규칙(시연 주소 1개)뿐이고 다른 주소는 404. ArgoCD·Grafana의 HTTPRoute는 호스트 이름 `*.examguard.internal`로만 매칭되므로 내부망 전용 그대로
+- k6 부하·장애 실험은 터널을 거치지 않고 내부망(`192.168.1.200`)으로 한다
+- 터널 연결 수·요청 수 메트릭(`/metrics`)은 Prometheus Agent가 수집
+
+처음 만들기 (한 번. 도메인이 Cloudflare에 Active 상태여야 한다):
+
+1. 맥북에서 터널을 만든다. `cert.pem`과 인증 JSON은 비밀값이라 저장소에 올리지 않는다
+
+   ```bash
+   brew install cloudflared
+   cloudflared tunnel login                                # 브라우저에서 도메인 선택 → ~/.cloudflared/cert.pem
+   cloudflared tunnel create examguard                     # 터널 ID 출력, 인증 JSON ~/.cloudflared/<터널 ID>.json 생성
+   cloudflared tunnel route dns examguard examguard.space  # DNS에 CNAME examguard.space → <터널 ID>.cfargotunnel.com
+   ```
+
+2. 인증 JSON을 Secret으로 만든다. 맥북에서 파일을 CP 노드에 복사하지 않고 바로 넣는다
+
+   ```bash
+   ssh ubuntu@192.168.1.11 'kubectl create namespace cloudflared'
+   ssh ubuntu@192.168.1.11 'kubectl -n cloudflared create secret generic cloudflared-credentials --from-file=credentials.json=/dev/stdin' < ~/.cloudflared/<터널 ID>.json
+   ```
+
+3. `charts/cloudflared/values.yaml`의 `tunnel.id`·`tunnel.hostname`을 채워 push하면 ArgoCD가 배포한다 (비어 있으면 렌더링이 실패해 아무것도 배포되지 않는다)
+4. 확인: `kubectl -n cloudflared get pods -o wide`(3개 Ready, 장비마다 1개) → 맥북에서 `cloudflared tunnel info examguard`(연결된 cloudflared 3개) → 폰 LTE로 `https://examguard.space` 로그인
+5. Cloudflare 대시보드 → SSL/TLS → Edge Certificates → Always Use HTTPS를 켠다 (http로 들어와도 https로 보냄)
+
+공개 전에 admin 비밀번호를 바꾼다. 시드 계정은 모두 `1234`이고 비밀번호 변경 API가 없으므로 DB를 직접 고친다. 맥북에서 `htpasswd -nBC 10 admin`으로 새 비밀번호를 두 번 입력하면 `admin:` 뒤에 bcrypt 해시(`$2y$10$...`)가 나온다. CP 노드에서 그 해시를 Primary에 넣는다 (`UPDATE 1`이면 끝).
+
+```bash
+read -rp 'bcrypt 해시: ' H
+P=$(kubectl -n examguard get pod -l cnpg.io/cluster=examguard-db,cnpg.io/instanceRole=primary -o name)
+kubectl -n examguard exec -i "$P" -c postgres -- psql -d examguard -v h="$H" <<'SQL'
+UPDATE users SET password = :'h' WHERE login_id = 'admin';
+SQL
+unset H
+```
+
+- DB를 새로 만들면 시드(`1234`)로 돌아가므로 다시 한다
+- 학생 계정(`student1`~`student300`, `1234`)은 k6·시연에 그대로 쓴다. 그래서 시연·녹화가 아닐 때는 터널을 닫아 둔다: `values.yaml`의 `replicas`를 `0`으로 push (다시 열 때 `3`)
+- 주소를 아예 없앨 때: `replicas: 0`으로 연결을 모두 끊은 뒤 맥북에서 `cloudflared tunnel delete examguard`, Cloudflare DNS에서 CNAME 삭제
 
 ## 변경 방법
 
