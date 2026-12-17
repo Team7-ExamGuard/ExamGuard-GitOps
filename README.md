@@ -16,6 +16,7 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
   - `examguard-db-app`: CloudNativePG가 만든 DB 접속 정보
   - `examguard-jwt`: JWT 서명 키 (`kubectl create secret generic examguard-jwt -n examguard --from-literal=JWT_SECRET="$(openssl rand -base64 48)"`)
   - `grafana-admin`: Grafana admin 계정 (`kubectl create secret generic grafana-admin -n observability --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 24)"`). 클러스터를 새로 만들 때는 `observability` 네임스페이스가 아직 없으니 `kubectl create namespace observability`를 먼저 한다
+  - `alertmanager-discord`: 알림 받을 Discord 웹훅 주소 (채널 편집 → 연동 → 웹후크에서 복사). 주소를 아는 사람은 누구나 그 채널에 글을 쓸 수 있으므로 셸 기록에 남지 않게 입력받아 만든다: `read -rsp '웹훅 주소: ' URL && kubectl create secret generic alertmanager-discord -n observability --from-literal=webhook-url="$URL"; unset URL`. 없으면 알림은 Grafana 알림 화면에만 보인다
   - `cloudflared-credentials` (`cloudflared` 네임스페이스): Cloudflare 터널 인증 JSON. 만드는 방법은 아래 [외부 접속 주소](#외부-접속-주소-cloudflare-tunnel-시연용)
 
 ## 관측 구성 (observability 네임스페이스)
@@ -34,7 +35,7 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 - metrics-server(`kube-system`, 2개·장비 분산)는 HPA·`kubectl top`용 현재 CPU·메모리만 제공한다 (기록은 위 Mimir 경로)
 - Grafana 데이터소스: Mimir(`mimir`, 기본)·Loki(`loki`)·Tempo(`tempo`), `values/grafana.yaml`에서 등록. 로그의 `trace_id` → Tempo 링크, 트레이스 span → 같은 trace ID의 Loki 로그로 이동
 - Grafana 대시보드: `ExamGuard` 폴더의 `ExamGuard · 서비스`(API·답안 저장·BE 리소스·로그), `ExamGuard · 클러스터`(노드·Pod·DB 복제·ArgoCD)
-- 알림: `charts/alert-rules/rules/*.yaml` → ConfigMap → Mimir ruler(2개)가 평가 → Mimir Alertmanager(3개). Grafana 알림 화면에서 규칙(데이터소스 Mimir)과 울리는 알림(데이터소스 Mimir Alertmanager)을 본다. 보낼 곳(receiver)은 아직 없음
+- 알림: `charts/alert-rules/rules/*.yaml` → ConfigMap → Mimir ruler(2개)가 평가 → Mimir Alertmanager(3개). Grafana 알림 화면에서 규칙(데이터소스 Mimir)과 울리는 알림(데이터소스 Mimir Alertmanager)을 본다. 울린 알림은 Discord 채널로도 보낸다 (웹훅 주소는 Secret `alertmanager-discord`)
 
 ## 시작
 
@@ -112,5 +113,7 @@ Grafana UI: `http://grafana.examguard.internal` (맥북 `/etc/hosts`에 `192.168
 - CI도 이 저장소 main에 커밋하므로, 손으로 고치기 전에는 항상 `git pull`
 - 대시보드 변경: UI에서는 저장되지 않는다. `charts/grafana-dashboards/dashboards/*.json`을 고치거나 새 JSON을 넣고 push하면 ArgoCD가 ConfigMap을 바꾸고 Grafana가 30초 안에 다시 읽는다 (uid는 파일마다 다르게). UI에서 고친 뒤 대시보드 설정 → JSON Model을 복사해 붙여 넣어도 된다
 - 알림 규칙 변경: UI·API로는 못 고친다(읽기 전용). `charts/alert-rules/rules/*.yaml`을 고치거나 새 파일을 넣고 push하면 ArgoCD가 ConfigMap을 바꾸고 ruler가 1분 안에 다시 읽는다
+- 알림 받을 곳·메시지 문구 변경: `values/mimir.yaml`의 `alertmanager.fallbackConfig`
+- 알림 발송 테스트: CP 노드에서 `kubectl -n observability port-forward svc/mimir-gateway 18080:80 &` 후 `curl -X POST -H 'Content-Type: application/json' localhost:18080/alertmanager/api/v2/alerts -d '[{"labels":{"alertname":"TestAlert","severity":"warning"},"annotations":{"summary":"테스트 알림"}}]'` → 30초 안에 Discord에 🔥, 약 5~10분 뒤 ✅ (끝나면 `kill %1`)
 - 되돌리기: 해당 커밋을 `git revert` 후 push
 - ArgoCD로 넘긴 뒤에는 `helm upgrade`·`helm rollback`·`kubectl edit`을 쓰지 않는다 (self-heal이 Git 상태로 되돌린다)
