@@ -1,0 +1,28 @@
+# 메트릭 수집 자체가 끊겼을 때 알림 — 다른 알림은 모두 Mimir에 들어온 메트릭으로 판단하므로
+# 수집이 끊기면 장애가 나도 조용해진다. 그 상태를 따로 알린다
+# 수집기(Prometheus Agent·kube-state-metrics)는 1개라 노드가 꺼지면 다른 노드로 다시 뜰 때까지 약 1~2분 빈다
+# → 2분 동안 데이터가 없는 상태가 3분 더 이어질 때만 울려서 이 공백에는 울리지 않게 한다
+# Mimir(ruler·Alertmanager 포함)가 멈추면 이 알림도 울리지 않는다
+groups:
+  - name: monitoring
+    interval: 30s
+    rules:
+      # up: 수집 대상마다 Prometheus Agent가 만드는 메트릭. 하나도 안 들어오면 Agent가 죽었거나 Mimir 쓰기 경로가 막힌 것
+      - alert: MetricsCollectionStopped
+        expr: absent_over_time(up[2m])
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "메트릭 수집 끊김"
+          description: "5분 넘게 Mimir에 새 메트릭이 들어오지 않음 — 다른 알림이 모두 울리지 않는 상태 (Prometheus Agent Pod·Mimir distributor·ingester 확인)"
+
+      # 노드 NotReady·Pod 0개·컨테이너 재시작 알림은 kube-state-metrics의 kube_* 메트릭으로 판단한다
+      # kube_node_info는 노드마다 항상 있으므로, 없으면 kube-state-metrics를 못 긁고 있는 것
+      # 수집 전체가 끊긴 때는 위 알림 하나만 울리게 뺀다
+      - alert: KubeStateMetricsDown
+        expr: absent_over_time(kube_node_info[2m]) unless on() absent_over_time(up[2m])
+        for: 3m
+        labels: { severity: warning }
+        annotations:
+          summary: "kube-state-metrics 수집 끊김"
+          description: "5분 넘게 kube_* 메트릭이 들어오지 않음 — 노드 NotReady·Pod 0개·컨테이너 재시작 알림이 울리지 않는 상태 (kube-state-metrics Pod 확인)"
