@@ -1,0 +1,91 @@
+# examguard 네임스페이스로 들어오는 연결 제한 (적용은 Calico). 아래에 적힌 출발지·포트만 허용하고 나머지는 막는다
+# - 나가는 연결(egress)은 제한하지 않는다
+# - kubelet probe는 여기 적지 않아도 된다 (Calico는 노드에서 그 노드의 Pod로 가는 연결을 항상 허용)
+# - 새 Pod를 추가하면 기본 차단이므로, 받아야 할 연결을 여기에 추가한다
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"   # 허용 규칙을 먼저 적용한 뒤 차단
+spec:
+  podSelector: {}                       # 네임스페이스의 모든 Pod
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: examguard-backend
+spec:
+  podSelector:
+    matchLabels: { app: examguard-backend }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:            # Envoy 프록시 (HTTPRoute /api)
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.gateway.namespace }} }
+          podSelector:
+            matchLabels: { gateway.envoyproxy.io/owning-gateway-name: {{ .Values.gateway.name }} }
+        - namespaceSelector:            # Prometheus Agent (/actuator/prometheus)
+            matchLabels: { kubernetes.io/metadata.name: observability }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus, app.kubernetes.io/component: server }
+      ports:
+        - { protocol: TCP, port: 8080 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: examguard-frontend
+spec:
+  podSelector:
+    matchLabels: { app: examguard-frontend }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:            # Envoy 프록시 (HTTPRoute /)
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.gateway.namespace }} }
+          podSelector:
+            matchLabels: { gateway.envoyproxy.io/owning-gateway-name: {{ .Values.gateway.name }} }
+      ports:
+        - { protocol: TCP, port: 8080 }
+---
+# DB Pod는 CloudNativePG가 만든다 (ExamGuard-Infra cluster/cnpg). 포트: 5432 PostgreSQL, 8000 인스턴스 상태, 9187 메트릭
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: examguard-db
+spec:
+  podSelector:
+    matchLabels: { cnpg.io/cluster: {{ .Values.networkPolicy.dbCluster }} }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:                  # BE
+            matchLabels: { app: examguard-backend }
+      ports:
+        - { protocol: TCP, port: 5432 }
+    - from:
+        # DB 인스턴스끼리: 복제(5432), Primary 고립 검사(8000). 새 Standby를 만드는 join Job도 같은 라벨
+        - podSelector:
+            matchLabels: { cnpg.io/cluster: {{ .Values.networkPolicy.dbCluster }} }
+        - namespaceSelector:            # CloudNativePG 오퍼레이터 (상태 확인·장애조치)
+            matchLabels: { kubernetes.io/metadata.name: cnpg-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: cloudnative-pg }
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 8000 }
+    - from:                             # kubectl cnpg status: API 서버(CP 노드)가 8000으로 대신 접속
+        {{- range .Values.networkPolicy.controlPlaneIPs }}
+        - ipBlock: { cidr: {{ . }}/32 }
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: 8000 }
+    - from:
+        - namespaceSelector:            # Prometheus Agent
+            matchLabels: { kubernetes.io/metadata.name: observability }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: prometheus, app.kubernetes.io/component: server }
+      ports:
+        - { protocol: TCP, port: 9187 }

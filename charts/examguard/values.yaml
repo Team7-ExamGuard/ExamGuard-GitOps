@@ -24,3 +24,7 @@ frontend:
 gateway:
   name: examguard
   namespace: envoy-gateway-system
+
+networkPolicy:
+  dbCluster: examguard-db        # CNPG Cluster 이름 (ExamGuard-Infra cluster/cnpg/examguard-db.yaml)
+  controlPlaneIPs: [192.168.1.11, 192.168.1.12, 192.168.1.13]   # API 서버가 도는 CP 노드

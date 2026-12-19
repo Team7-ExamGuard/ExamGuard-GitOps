@@ -5,7 +5,7 @@ ArgoCD가 ExamGuard 클러스터에 배포하는 매니페스트 저장소. 이 
 ```
 bootstrap/  app-of-apps 루트 Application (처음 한 번만 kubectl apply)
 apps/       ArgoCD Application 정의. 파일 하나 = 배포 단위 하나
-charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA·Envoy Gateway 트래픽 정책 / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙 / cloudflared: 시연용 외부 https 주소)
+charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA·Envoy Gateway 트래픽 정책·NetworkPolicy / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙 / cloudflared: 시연용 외부 https 주소)
 values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
 ```
 
@@ -18,6 +18,23 @@ values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
   - `grafana-admin`: Grafana admin 계정 (`kubectl create secret generic grafana-admin -n observability --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 24)"`). 클러스터를 새로 만들 때는 `observability` 네임스페이스가 아직 없으니 `kubectl create namespace observability`를 먼저 한다
   - `alertmanager-discord`: 알림 받을 Discord 웹훅 주소 (채널 편집 → 연동 → 웹후크에서 복사). 주소를 아는 사람은 누구나 그 채널에 글을 쓸 수 있으므로 셸 기록에 남지 않게 입력받아 만든다: `read -rsp '웹훅 주소: ' URL && kubectl create secret generic alertmanager-discord -n observability --from-literal=webhook-url="$URL"; unset URL`. 없으면 알림은 Grafana 알림 화면에만 보인다
   - `cloudflared-credentials` (`cloudflared` 네임스페이스): Cloudflare 터널 인증 JSON. 만드는 방법은 아래 [외부 접속 주소](#외부-접속-주소-cloudflare-tunnel-시연용)
+
+## 네트워크 제한 (examguard 네임스페이스)
+
+`charts/examguard/templates/networkpolicy.yaml`에 적힌 연결만 들어올 수 있고 나머지는 막는다. 적용은 Calico가 한다.
+
+| 받는 쪽 | 허용하는 출발지 | 포트 |
+|---|---|---|
+| BE | Envoy 프록시, Prometheus Agent | 8080 |
+| FE | Envoy 프록시 | 8080 |
+| DB | BE | 5432 |
+| DB | 다른 DB 인스턴스, CloudNativePG 오퍼레이터 | 5432, 8000 |
+| DB | CP 노드 (`kubectl cnpg status`가 API 서버를 거쳐 접속) | 8000 |
+| DB | Prometheus Agent | 9187 |
+
+- 들어오는 연결만 제한한다. 나가는 연결은 제한하지 않고, 이 규칙은 `examguard` 네임스페이스에만 적용된다
+- `examguard`에 새 Pod를 추가하면 들어오는 연결이 모두 막힌 상태로 시작하므로 같은 파일에 허용 규칙을 추가한다
+- CP 노드를 추가하거나 IP를 바꾸면 `charts/examguard/values.yaml`의 `networkPolicy.controlPlaneIPs`도 고친다
 
 ## 관측 구성 (observability 네임스페이스)
 
