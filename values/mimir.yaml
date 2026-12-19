@@ -106,7 +106,7 @@ alertmanager:                  # 알림 묶기·발송 (ruler가 보낸 알림�
   replicas: 3                  # 알림 상태 3벌 복제. 1대가 죽어도 알림 계속
   # 테넌트 설정을 따로 올리지 않으므로 이 설정을 그대로 씀 (울린 알림은 Grafana 알림 화면에서도 보임)
   # 보낼 곳: Discord. 웹훅 주소는 아는 사람 누구나 그 채널에 글을 쓸 수 있는 비밀값이라
-  # 손으로 만든 Secret alertmanager-discord를 파일로 꽂고, 여기에는 그 파일 경로만 적는다 (README 참고)
+  # Secret alertmanager-discord(secrets/alertmanager-discord.yaml)를 파일로 꽂고, 여기에는 그 파일 경로만 적는다 (README 참고)
   # 묶기: 같은 알림·namespace끼리 30초 모아 한 메시지로, 안 풀리면 4시간마다 다시, 풀리면 ✅ 메시지
   fallbackConfig: |
     route:

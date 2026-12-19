@@ -7,17 +7,47 @@ bootstrap/  app-of-apps 루트 Application (처음 한 번만 kubectl apply)
 apps/       ArgoCD Application 정의. 파일 하나 = 배포 단위 하나
 charts/     직접 만든 Helm 차트 (examguard: FE·BE·HTTPRoute·HPA·Envoy Gateway 트래픽 정책·NetworkPolicy / grafana-dashboards: Grafana 대시보드 JSON / alert-rules: 알림 규칙 / cloudflared: 시연용 외부 https 주소)
 values/     외부 Helm 차트(LGTM 등)에 넣는 설정값
+secrets/    암호화한 Secret(SealedSecret)과 암호화용 공개 인증서
 ```
 
 ## 경계
 
 - ArgoCD보다 먼저 설치하는 것(Calico, MetalLB, Envoy Gateway, local-path, CloudNativePG, ArgoCD 자신)은 [ExamGuard-Infra](https://github.com/Team7-ExamGuard/ExamGuard-Infra)에서 관리한다.
-- 비밀 값은 올리지 않는다. 차트는 클러스터에 직접 만든 Secret의 이름만 참조한다.
-  - `examguard-db-app`: CloudNativePG가 만든 DB 접속 정보
-  - `examguard-jwt`: JWT 서명 키 (`kubectl create secret generic examguard-jwt -n examguard --from-literal=JWT_SECRET="$(openssl rand -base64 48)"`)
-  - `grafana-admin`: Grafana admin 계정 (`kubectl create secret generic grafana-admin -n observability --from-literal=admin-user=admin --from-literal=admin-password="$(openssl rand -base64 24)"`). 클러스터를 새로 만들 때는 `observability` 네임스페이스가 아직 없으니 `kubectl create namespace observability`를 먼저 한다
-  - `alertmanager-discord`: 알림 받을 Discord 웹훅 주소 (채널 편집 → 연동 → 웹후크에서 복사). 주소를 아는 사람은 누구나 그 채널에 글을 쓸 수 있으므로 셸 기록에 남지 않게 입력받아 만든다: `read -rsp '웹훅 주소: ' URL && kubectl create secret generic alertmanager-discord -n observability --from-literal=webhook-url="$URL"; unset URL`. 없으면 알림은 Grafana 알림 화면에만 보인다
-  - `cloudflared-credentials` (`cloudflared` 네임스페이스): Cloudflare 터널 인증 JSON. 만드는 방법은 아래 [외부 접속 주소](#외부-접속-주소-cloudflare-tunnel-시연용)
+- 비밀 값은 그대로 올리지 않는다. Sealed Secrets로 암호화한 파일만 `secrets/`에 올리고, 차트는 Secret 이름만 참조한다.
+
+## Secret 관리 (Sealed Secrets)
+
+`secrets/*.yaml`은 공개 인증서(`secrets/sealing-cert.pem`)로 암호화한 SealedSecret이다. 푸는 데 필요한 봉인 키는 클러스터에만 있고, 컨트롤러(`kube-system`의 `sealed-secrets-controller`)가 풀어서 같은 이름의 Secret을 만든다.
+
+| Secret | 네임스페이스 | 키 | 내용 |
+|---|---|---|---|
+| `examguard-jwt` | `examguard` | `JWT_SECRET` | JWT 서명 키 (`openssl rand -base64 48`) |
+| `grafana-admin` | `observability` | `admin-user`, `admin-password` | Grafana admin 계정 (비밀번호 `openssl rand -base64 24`) |
+| `alertmanager-discord` | `observability` | `webhook-url` | 알림 받을 Discord 웹훅 주소 (채널 편집 → 연동 → 웹후크에서 복사). 주소를 아는 사람은 누구나 그 채널에 글을 쓸 수 있다 |
+| `cloudflared-credentials` | `cloudflared` | `credentials.json` | Cloudflare 터널 인증 JSON ([외부 접속 주소](#외부-접속-주소-cloudflare-tunnel-시연용)) |
+
+`examguard-db-app`(DB 접속 정보)은 CloudNativePG가 클러스터 안에서 만들고 관리하므로 여기 없다.
+
+값 바꾸기: 맥북(`brew install kubeseal`)의 저장소 폴더에서 암호화한 뒤 push한다. 클러스터에 접속하지 않아도 된다. 이름·네임스페이스가 다르면 풀리지 않으므로 표와 똑같이 적는다.
+
+```bash
+read -rs 'URL?웹훅 주소: '   # zsh. 셸 기록에 남지 않게 입력받는다
+printf %s "$URL" | kubectl create secret generic alertmanager-discord -n observability --from-file=webhook-url=/dev/stdin --dry-run=client -o yaml \
+  | kubeseal --cert secrets/sealing-cert.pem -o yaml > secrets/alertmanager-discord.yaml; unset URL
+```
+
+- Secret이 바뀌어도 Pod는 다시 뜨지 않는다. `examguard-jwt`는 환경 변수로 읽으므로 BE를 다시 띄워야 새 값이 적용된다
+- `secrets/`에서 파일을 지우면 클러스터의 Secret도 지워진다
+- 손으로 만든 같은 이름의 Secret이 이미 있으면 컨트롤러가 덮어쓰지 않는다. `kubectl annotate secret <이름> -n <네임스페이스> sealedsecrets.bitnami.com/managed=true`를 붙이면 넘겨받는다
+
+봉인 키 백업: 이 키를 잃으면 `secrets/`의 파일을 풀 수 없다. 자동 교체를 꺼 두었으므로(`values/sealed-secrets.yaml`) 한 번만 백업하면 된다. 이 키로 모든 Secret을 풀 수 있으니 저장소에 올리지 않고 비밀번호 관리자 등에 보관한다.
+
+```bash
+# CP 노드에서
+kubectl get secret -n kube-system -l sealedsecrets.bitnami.com/sealed-secrets-key -o yaml
+```
+
+클러스터를 새로 만들 때는 `bootstrap/root.yaml`보다 먼저 백업한 키를 `kubectl apply -f <백업 파일>`로 넣는다.
 
 ## 네트워크 제한 (examguard 네임스페이스)
 
@@ -76,7 +106,7 @@ Grafana UI: `http://grafana.examguard.internal` (맥북 `/etc/hosts`에 `192.168
 
 처음 만들기 (한 번. 도메인이 Cloudflare에 Active 상태여야 한다):
 
-1. 맥북에서 터널을 만든다. `cert.pem`과 인증 JSON은 비밀값이라 저장소에 올리지 않는다
+1. 맥북에서 터널을 만든다. `~/.cloudflared/cert.pem`과 인증 JSON은 비밀값이라 그대로 저장소에 올리지 않는다
 
    ```bash
    brew install cloudflared
@@ -85,11 +115,11 @@ Grafana UI: `http://grafana.examguard.internal` (맥북 `/etc/hosts`에 `192.168
    cloudflared tunnel route dns examguard examguard.space  # DNS에 CNAME examguard.space → <터널 ID>.cfargotunnel.com
    ```
 
-2. 인증 JSON을 Secret으로 만든다. 맥북에서 파일을 CP 노드에 복사하지 않고 바로 넣는다
+2. 인증 JSON을 암호화해 `secrets/`에 넣는다 (저장소 폴더에서)
 
    ```bash
-   ssh ubuntu@192.168.1.11 'kubectl create namespace cloudflared'
-   ssh ubuntu@192.168.1.11 'kubectl -n cloudflared create secret generic cloudflared-credentials --from-file=credentials.json=/dev/stdin' < ~/.cloudflared/<터널 ID>.json
+   kubectl create secret generic cloudflared-credentials -n cloudflared --from-file=credentials.json=$HOME/.cloudflared/<터널 ID>.json --dry-run=client -o yaml \
+     | kubeseal --cert secrets/sealing-cert.pem -o yaml > secrets/cloudflared-credentials.yaml
    ```
 
 3. `charts/cloudflared/values.yaml`의 `tunnel.id`·`tunnel.hostname`을 채워 push하면 ArgoCD가 배포한다 (비어 있으면 렌더링이 실패해 아무것도 배포되지 않는다)

@@ -1,5 +1,5 @@
 # cloudflared: 서비스 시연용 외부 https 주소 (Cloudflare Tunnel → Envoy Gateway → FE·/api)
-# 외부에 여는 주소와 규칙은 charts/cloudflared에 있다. 터널 인증 JSON은 Secret으로 클러스터에서 직접 만든다 (README)
+# 외부에 여는 주소와 규칙은 charts/cloudflared에 있다. 터널 인증 JSON은 secrets/cloudflared-credentials.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

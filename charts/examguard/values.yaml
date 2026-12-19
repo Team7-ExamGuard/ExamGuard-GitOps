@@ -10,7 +10,7 @@ backend:
     requests: { cpu: 250m, memory: 768Mi }
     limits: { memory: 1Gi }      # CPU limit은 두지 않음 (JVM이 CPU 제한에 걸려 느려지는 것 방지)
   dbSecret: examguard-db-app     # CNPG가 만든 Secret
-  jwtSecret: examguard-jwt       # 클러스터에서 직접 만드는 Secret
+  jwtSecret: examguard-jwt       # secrets/examguard-jwt.yaml
 
 frontend:
   image:
