@@ -1,7 +1,7 @@
 backend:
   image:
     repository: ghcr.io/team7-examguard/examguard-backend
-    tag: "157b92e39b4c194e7660226955da762f8206b446"
+    tag: "0000000000000000000000000000000000000000"
   autoscaling:                   # HPA가 replicas를 정함 (Deployment에는 replicas를 적지 않음)
     minReplicas: 3               # Worker마다 1개는 항상 유지 (장비 1대 장애 대비)
     maxReplicas: 6               # Pod당 DB 커넥션 10개 × 6 = 60 < Postgres max_connections 100
