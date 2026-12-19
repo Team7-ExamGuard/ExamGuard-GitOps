@@ -5,6 +5,8 @@ metadata:
   labels: { app: examguard-backend }
 spec:
   # replicas는 적지 않는다: 아래 HPA가 정함 (적어 두면 ArgoCD sync 때마다 HPA가 늘린 개수가 되돌려짐)
+  # 5분 동안 진전이 없으면 배포 실패로 판정 (기본 10분). BE 시작에 최대 3분(startupProbe)이 걸리므로 그보다 길게
+  progressDeadlineSeconds: 300
   selector:
     matchLabels: { app: examguard-backend }
   template:
