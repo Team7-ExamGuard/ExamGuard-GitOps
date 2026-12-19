@@ -89,6 +89,12 @@ compactor:                     # S3의 작은 묶음을 큰 묶음으로 합치�
   resources: { requests: { cpu: 50m, memory: 256Mi } }
 ruler:                         # 알림 규칙 평가 (규칙 파일: charts/alert-rules/rules/*.yaml)
   replicas: 2                  # 규칙 그룹을 나눠 맡음. 1개가 죽으면 남은 쪽이 넘겨받음 (둘 다 같은 ConfigMap을 읽음)
+  # 넘겨받는 시간 줄이기. 꺼진 ruler는 heartbeat-timeout의 2배가 지나야 명단에서 빠지고, 남은 ruler는 그 다음 poll 때 넘겨받는다
+  # 기본값(1m·10m)으로는 장비 종료 실험(12/18)에서 5분 동안 평가가 멈춰 답안 저장 실패율 알림이 울리지 않았다
+  extraArgs:
+    ruler.ring.heartbeat-period: 10s     # 기본 15s
+    ruler.ring.heartbeat-timeout: 30s    # 기본 1m
+    ruler.poll-interval: 15s             # 기본 10m
   extraVolumes:
     - name: alert-rules
       configMap: { name: mimir-alert-rules }
