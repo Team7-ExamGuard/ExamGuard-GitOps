@@ -25,6 +25,7 @@ secrets/    암호화한 Secret(SealedSecret)과 암호화용 공개 인증서
 | `grafana-admin` | `observability` | `admin-user`, `admin-password` | Grafana admin 계정 (비밀번호 `openssl rand -base64 24`) |
 | `alertmanager-discord` | `observability` | `webhook-url` | 알림 받을 Discord 웹훅 주소 (채널 편집 → 연동 → 웹후크에서 복사). 주소를 아는 사람은 누구나 그 채널에 글을 쓸 수 있다 |
 | `cloudflared-credentials` | `cloudflared` | `credentials.json` | Cloudflare 터널 인증 JSON ([외부 접속 주소](#외부-접속-주소-cloudflare-tunnel-시연용)) |
+| `examguard-db-backup-r2` | `examguard` | `ACCESS_KEY_ID`, `ACCESS_SECRET_KEY` | DB 백업을 저장할 Cloudflare R2 버킷 `examguard-db-backup`의 API 토큰 (개체 읽기 및 쓰기) |
 
 `examguard-db-app`(DB 접속 정보)은 CloudNativePG가 클러스터 안에서 만들고 관리하므로 여기 없다.
 
