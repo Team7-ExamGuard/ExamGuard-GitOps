@@ -47,6 +47,24 @@ groups:
           summary: "DB Standby 1개만 스트리밍 중"
           description: "Standby 2개 중 1개가 2분 넘게 빠져 있음 — 장비 1대가 더 꺼지면 동기 복제가 끊김"
 
+      # 마지막 전송이 실패로 끝난 상태. 이어지면 변경 기록이 DB 디스크에 쌓이고, 그 시점 이후로는 복원할 수 없음
+      - alert: DbWalArchiveFailing
+        expr: cnpg_pg_stat_archiver_last_failed_time{namespace="examguard", pod=~"examguard-db-.*"} > cnpg_pg_stat_archiver_last_archived_time{namespace="examguard", pod=~"examguard-db-.*"}
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "DB 변경 기록(WAL) 백업 실패"
+          description: "{{ $labels.pod }}가 변경 기록을 10분 넘게 R2로 보내지 못함 (인터넷 연결·R2 키 확인)"
+
+      # 매일 1번(새벽 3시) 하는 전체 백업이 실패했거나 실행되지 않음
+      - alert: DbBackupTooOld
+        expr: time() - max(barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="examguard", pod=~"examguard-db-.*"}) > 26 * 3600
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "DB 전체 백업이 26시간 넘게 없음"
+          description: "마지막으로 성공한 전체 백업이 {{ $value | humanizeDuration }} 전 (kubectl get backup -n examguard 확인)"
+
   - name: argocd
     interval: 30s
     rules:
